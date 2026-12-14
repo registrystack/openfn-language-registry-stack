@@ -23,9 +23,13 @@ function base(value, development) {
   return clean;
 }
 
+function invalidResponse(message) {
+  return Object.assign(new Error(message), { invalidResponse: true });
+}
+
 function reader(origin, development) {
   const request = origin.startsWith("https:") ? https : http;
-  return async (path, { headers = {} } = {}) => {
+  return async (path, { headers = {}, requireNoStore = false } = {}) => {
     const response = await new Promise((resolve, reject) => {
       const req = request(origin + path, {
         method: "GET", headers: { accept: "application/json", ...headers },
@@ -35,24 +39,29 @@ function reader(origin, development) {
       req.end();
     });
     try {
-      if (response.statusCode !== 200) throw new Error("GET refused (HTTP " + response.statusCode + ")");
-      if (!development && response.headers["registry-posture"] === "development") {
-        throw new Error("Refused a development service. Check the configured URL.");
+      const status = response.statusCode;
+      if (status !== 200) throw Object.assign(new Error("GET refused (HTTP " + status + ")"), { status });
+      const has = (name, value) => response.headers[name]?.split(",").some(v => v.trim().toLowerCase() === value);
+      if (!development && has("registry-posture", "development")) {
+        throw invalidResponse("Refused a development service. Check the configured URL.");
+      }
+      if (requireNoStore && !has("cache-control", "no-store")) {
+        throw invalidResponse("Expected a private no-store response");
       }
       if (!/^application\/json(?:\s*;|$)/i.test(response.headers["content-type"] ?? "")) {
-        throw new Error("Expected an application/json response");
+        throw invalidResponse("Expected an application/json response");
       }
       const chunks = [];
       let bytes = 0;
       for await (const chunk of response) {
         bytes += chunk.length;
-        if (bytes > maximumBytes) throw new Error("Response exceeds 4 MiB");
+        if (bytes > maximumBytes) throw invalidResponse("Response exceeds 4 MiB");
         chunks.push(chunk);
       }
       try {
         return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
       } catch {
-        throw new Error("Invalid JSON response");
+        throw invalidResponse("Invalid JSON response");
       }
     } finally {
       response.destroy();

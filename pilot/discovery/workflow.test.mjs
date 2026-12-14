@@ -54,10 +54,35 @@ test('one OpenFn job reads regions through either directory and rechecks permiss
   const listing = ['/listClients', prefix + '/listMethods', prefix + '/allowedMethods'].map(path => ['GET', path, clientId]);
   assert.deepEqual(requests, [
     ['GET', '/v1/catalog', undefined], ...listing,
-    ['GET', '/v1/catalog?serviceId=' + encodeURIComponent(pin.serviceId), undefined],
+    ['GET', '/v1/catalog?serviceId=' + encodeURIComponent(pin.serviceId) + '&serviceKind=data-service', undefined],
     ['GET', '/v1/regions', undefined], ...listing,
     ['GET', prefix + '/regions/v1/regions', clientId], ...listing,
   ]);
+});
+
+test('a record selected in an OpenFn job fetches the operations for that record only', async t => {
+  const revision = 'sha256:' + '2'.repeat(64);
+  const record = {
+    recordId: 'urn:example:record:regions', serviceId: 'urn:example:regions', serviceKind: 'data-service',
+    participantId: 'urn:example:health', publisher: 'Health', originId: 'example', title: 'Regions',
+    originUrl: 'https://example.org/catalog.json', originContentDigest: revision,
+  };
+  const calls = [];
+  const server = createServer((req, res) => {
+    calls.push(req.url);
+    const { recordId, serviceId, originContentDigest } = record;
+    const body = req.url.startsWith('/v1/catalog?') ? { items: [record] }
+      : { items: [], recordId, serviceId, originContentDigest };
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ catalogRevision: revision, ...body }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const config = { mode: 'discovery', baseUrl: 'http://127.0.0.1:' + server.address().port, development: true };
+  const result = await runWorkflow(config, 'listOperations', record.recordId);
+  assert.deepEqual(result.operations, []);
+  assert.equal(result.record.recordId, record.recordId);
+  assert.deepEqual(calls, ['catalog', 'operations'].map(name => '/v1/' + name + '?recordId=' + encodeURIComponent(record.recordId)));
 });
 
 test('the pilot accepts only fixed jobs and loopback destinations', async () => {
@@ -65,4 +90,6 @@ test('the pilot accepts only fixed jobs and loopback destinations', async () => 
   await assert.rejects(runWorkflow({ baseUrl }, 'anything'), /operation/);
   await assert.rejects(runWorkflow({ baseUrl: 'https://example.org' }, 'listServices'), /loopback/);
   await assert.rejects(runWorkflow({ mode: 'discovery', baseUrl, service: { endpointUrl: 'https://example.org' } }), /loopback/);
+  await assert.rejects(runWorkflow({ mode: 'consultation', baseUrl,
+    service: { endpointUrl: 'https://other.example.org/govstack/registries' } }, 'checkAccess'), /loopback/);
 });

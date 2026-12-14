@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createRequire } from "node:module";
 import { identifier, listXRoad, validCode } from "./xroad.js";
+import { digest, text, catalog, participants, participantGroups, services, selection } from "./directory.js";
+import { consultationVisibility, validateConsultation } from "./consultation.js";
 export * from "@openfn/language-common";
 
 const require = createRequire(import.meta.url);
 const { base, reader } = require("./http.cjs");
-const digest = value => typeof value === "string" && /^sha256:[0-9a-f]{64}$/.test(value);
-const text = value => typeof value === "string" && value.trim() !== "" && !/[\u0000-\u001f\u007f]/u.test(value);
 const pins = ["serviceId", "originId", "originUrl", "participantId", "endpointUrl", "originContentDigest"];
 
 function onlyFields(object, names) {
@@ -16,12 +16,20 @@ function onlyFields(object, names) {
   }
 }
 
+function approvedEndpoint(service, development) {
+  if (!pins.every(field => text(service[field])) || !digest(service.originContentDigest)) {
+    throw new Error("Supply the reviewed service identity, origin, publication digest and endpoint URL");
+  }
+  base(service.originUrl, development && !service.originUrl.startsWith("https://"));
+  return base(service.endpointUrl, development);
+}
+
 function directory(config) {
-  if (!["discovery", "evidence", "xroad"].includes(config?.mode)) {
-    throw new Error("Choose directory mode discovery, evidence or xroad");
+  if (!["discovery", "participants", "evidence", "xroad"].includes(config?.mode)) {
+    throw new Error("Choose a public directory mode for browsing");
   }
   const { development = false, mode, service } = config;
-  const fields = { discovery: ["service"], evidence: ["requirementId", "jurisdiction"],
+  const fields = { discovery: ["service"], participants: ["filters"], evidence: ["requirementId", "jurisdiction"],
     xroad: ["clientId", "subsystem", "service"] };
   onlyFields(config, ["baseUrl", "mode", "development", ...fields[mode]]);
   if (typeof development !== "boolean") throw new Error("Use a boolean development setting");
@@ -33,37 +41,23 @@ function directory(config) {
     if (mode === "xroad") {
       if (!validCode(service.serviceCode)) throw new Error("Check the approved X-Road serviceCode");
     } else {
-      if (!pins.every(field => text(service[field])) || !digest(service.originContentDigest)) {
-        throw new Error("Supply the reviewed service identity, origin, publication digest and endpoint URL");
-      }
-      base(service.originUrl, development && !service.originUrl.startsWith("https://"));
-      approved = base(service.endpointUrl, development);
+      approved = approvedEndpoint(service, development);
     }
   }
   return { baseUrl, read: reader(baseUrl, development), development, approved };
 }
 
-function catalog(response) {
-  if (!digest(response?.catalogRevision) || !Array.isArray(response.items)) {
-    throw new Error("Expected a Registry Discovery service catalog");
+function publicDirectory(config) {
+  const result = directory(config);
+  if (!["discovery", "participants"].includes(config.mode)) {
+    throw new Error("Choose Registry Discovery to browse participants or operations");
   }
-  const records = new Set();
-  return response.items.map(row => {
-    if (!["data-service", "evidence"].includes(row?.serviceKind) ||
-        ![row.recordId, row.title, row.serviceId, row.originId, row.originUrl].every(text) ||
-        !digest(row.originContentDigest) || records.has(row.recordId) ||
-        (row.serviceKind === "data-service" && (![row.participantId, row.publisher].every(text) ||
-          (row.conformsTo !== undefined && (!Array.isArray(row.conformsTo) || !row.conformsTo.every(text))))) ||
-        (row.serviceKind === "evidence" && (!text(row.bindingId) || !Array.isArray(row.evidenceTypeIds) ||
-          !row.evidenceTypeIds.length || !row.evidenceTypeIds.every(text)))) {
-      throw new Error("Invalid or duplicate service in the catalog");
-    }
-    records.add(row.recordId);
-    return row;
-  });
+  return result.read;
 }
 
-async function browse(config) {
+async function browse(config, filters = config?.filters ?? {}) {
+  if (["discovery", "participants"].includes(config?.mode)) return services(publicDirectory(config), filters);
+  onlyFields(filters, []);
   const { read, baseUrl, development } = directory(config);
   if (config.mode === "xroad") return listXRoad(config, read);
   if (config.mode === "evidence") {
@@ -73,7 +67,6 @@ async function browse(config) {
     }
     return listEvidence({ baseUrl, development, requirementId: config.requirementId, jurisdiction: config.jurisdiction });
   }
-  return catalog(await read("/v1/catalog"));
 }
 
 function node(name, label, type, children = []) {
@@ -82,6 +75,17 @@ function node(name, label, type, children = []) {
 
 // The editor caches this public view. Never use its results for routing.
 export async function metadata(configuration) {
+  if (["consultation", "evidence-definition"].includes(configuration?.mode)) {
+    // Lightning can request metadata for any credential. No access result or
+    // configuration field may enter the shared editor tree.
+    return node("access", "Check access in a job", "directory");
+  }
+  if (configuration?.mode === "participants") {
+    const groups = await participantGroups(publicDirectory(configuration), configuration.filters);
+    return node("participants", "Participants", "directory", groups.map(group =>
+      node(group.originId, group.publisher + " (" + group.participantId + ", " + group.originId + ")", "participant",
+        group.services.map(row => node(row.recordId, row.title, row.serviceKind)))));
+  }
   const entries = await browse(configuration);
   const children = entries.map(row => {
     if (configuration.mode === "xroad") {
@@ -97,8 +101,20 @@ export async function metadata(configuration) {
   return node("services", "Services", "directory", children);
 }
 
-export function listServices() {
-  return async state => ({ ...state, data: await browse(state.configuration) });
+export function listServices(filters) {
+  return async state => ({ ...state, data: await browse(state.configuration, filters) });
+}
+
+export function listParticipants(filters) {
+  return async state => ({ ...state, data: await participants(publicDirectory(state.configuration),
+    filters ?? state.configuration.filters) });
+}
+
+export function listOperations(options) {
+  return async state => {
+    onlyFields(options, ["recordId"]);
+    return { ...state, data: await selection(publicDirectory(state.configuration), options.recordId) };
+  };
 }
 
 function checkPath(path) {
@@ -122,7 +138,8 @@ async function readPublic(config) {
     return read(prefix + service.path, { headers: { "X-Road-Client": identifier(config.clientId, "clientId") } });
   }
 
-  const rows = catalog(await read("/v1/catalog?serviceId=" + encodeURIComponent(service.serviceId)));
+  const rows = catalog(await read("/v1/catalog?serviceId=" + encodeURIComponent(service.serviceId) +
+    "&serviceKind=data-service"));
   const matches = rows.filter(row => row.serviceKind === "data-service" && row.originId === service.originId &&
     row.serviceId === service.serviceId);
   if (matches.length !== 1 || !pins.every(field => matches[0][field] === service[field])) {
@@ -135,4 +152,60 @@ async function readPublic(config) {
 
 export function getPublicService() {
   return async state => ({ ...state, data: await readPublic(state.configuration) });
+}
+
+const unknown = reason => ({ status: "unknown", reason });
+
+async function visibility(config) {
+  const { mode, token, development = false } = config ?? {};
+  if (!["consultation", "evidence-definition"].includes(mode) || typeof development !== "boolean" ||
+      typeof token !== "string" || !/^[A-Za-z0-9._~+/-]+=*$/.test(token)) {
+    throw new Error("Choose a dedicated provider connection with a bearer token");
+  }
+  const common = ["mode", "baseUrl", "development", "token"];
+  const baseUrl = base(config.baseUrl, development);
+  if (mode === "evidence-definition") {
+    onlyFields(config, [...common, "definition"]);
+    const { definitionVisibility } = require("./definitions.cjs");
+    return definitionVisibility({ baseUrl, development, token, definition: config.definition });
+  }
+
+  onlyFields(config, [...common, "service", "operation"]);
+  onlyFields(config.service, [...pins, "recordId"]);
+  const service = { ...config.service };
+  const operation = { ...config.operation };
+  validateConsultation(operation);
+  const endpoint = approvedEndpoint(service, development);
+  if (!text(service.recordId) || endpoint === baseUrl || !endpoint.endsWith("/govstack/registries")) {
+    throw new Error("Supply the reviewed record ID and the Adapter base ending in /govstack/registries");
+  }
+  let selected;
+  try {
+    selected = await selection(reader(baseUrl, development), service.recordId);
+  } catch {
+    return unknown("directory");
+  }
+  if (selected.record.serviceKind !== "data-service" || !pins.every(key => selected.record[key] === service[key]) ||
+      selected.openapiDigest !== operation.openapiDigest ||
+      !selected.operations.some(row => row.operationId === operation.operationId &&
+        row.method === operation.method && row.path === operation.path)) return unknown("stale");
+
+  // Only this fixed request can carry the provider credential. Neither the
+  // advertised API nor its operations are a source of request URLs.
+  let document;
+  try {
+    document = await reader(endpoint, development)("/v1/capabilities", {
+      headers: { authorization: "Bearer " + token, "cache-control": "no-store" },
+      requireNoStore: true,
+    });
+  } catch (error) {
+    if ([401, 403].includes(error.status)) return unknown("authentication");
+    if ([404, 405, 501].includes(error.status)) return unknown("unsupported");
+    return unknown(error.invalidResponse ? "invalid-response" : "unavailable");
+  }
+  return consultationVisibility(document, operation);
+}
+
+export function checkAccess() {
+  return async state => ({ ...state, data: await visibility(state.configuration) });
 }

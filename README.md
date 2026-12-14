@@ -4,7 +4,9 @@
 configuration may change before 1.0.
 
 Use the [Discovery adaptor](packages/registry-discovery) to browse Registry
-Discovery, try experimental X-Road REST discovery and prepare offline Connector drafts.
+Discovery participants, services and operations. Check which Consultation
+operations or Evidence definitions a configured caller can see. Experimental
+X-Road REST discovery and offline Connector drafts are also available.
 [Try one OpenFn job with both directories](pilot/discovery/README.md) using
 public region codes, synthetic OpenCRVS and DHIS2 descriptions and a local
 X-Road simulator. This standalone example leaves the container pilot unchanged.

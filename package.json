@@ -15,6 +15,7 @@
     "check:events": "node --test services/event-bridge/test/*.test.js services/destination/test/*.test.js",
     "check:discovery": "npm run check --workspace @openfn/language-registry-discovery && node --test pilot/discovery/*.test.mjs",
     "check:discovery:live": "DISCOVERY_LIVE=1 DISCOVERY_CATALOG_LIVE=1 OPENFN_CLI=\"${OPENFN_CLI:-openfn}\" npm run check:discovery",
+    "check:discovery:providers": "node --test pilot/discovery/tls-live.mjs pilot/discovery/definitions-live.mjs",
     "check:pilot": "node --experimental-vm-modules --no-warnings --test pilot/test/*.test.js && python3 -m unittest discover -s pilot/test -p \"*_test.py\"",
     "demo:discovery": "node pilot/discovery/demo.mjs",
     "check:release": "python3 -m unittest deployment.test_release_tuple",

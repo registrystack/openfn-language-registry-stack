@@ -28,7 +28,9 @@ ports and close on exit. No Docker stack or sibling checkout is required.
 
 The mixed catalogue needs a Registry Stack build that supports
 `registry-manifest-catalog/v1` in `origins.yaml`, `/v1/catalog` and
-`/v1/catalog.jsonld`. Registry Stack 0.59.0 supports the separate Evidence
+`/v1/catalog.jsonld`. The full checks also require `/v1/participants`,
+`/v1/operations` and Manifest's OpenAPI selection flags. Registry Stack
+0.59.0 supports the separate Evidence
 and Manifest checks only. To use that release, run
 `DISCOVERY_LIVE=1 npm run check:discovery` with its `rstack` on PATH.
 
@@ -73,14 +75,49 @@ export OPENFN_CLI="$cli_dir/node_modules/.bin/openfn"
 npm run check:discovery:live
 ```
 
-This command requires the live dependencies and runs every Discovery test,
-including `openfn metadata` for all three modes. The ordinary `npm run check`
+This command requires the live dependencies and includes `openfn metadata`
+for all six modes. The ordinary `npm run check`
 runs portable checks and reports skips when external tools are absent.
 To use an existing directory, save a state file from the
 [configuration guide](../../packages/registry-discovery/README.md) and run
 `"$OPENFN_CLI" metadata -s state.json -a "$PWD/packages/registry-discovery" --force`.
 The CLI and runtime checks do not install the adaptor in Lightning or test
 its browser UI.
+
+### Check caller visibility without sending records
+
+The live checks use small contracts by default. To check the complete
+generated Adapter OpenAPI files from Registry Stack, set the directory
+below. Each selected operation is published by Manifest and read back via
+Discovery. The two local Adapter HTTP fixtures expose the caller-visible
+listing only. The test changes callers and removes an operation from a
+fixture's response. It verifies that the next check reports `unknown` and
+that a changed OpenAPI digest stops before provider contact. This simulates
+revocation. An installed Adapter uses its configured policy and scopes on
+the presented token. Test the actual issuer, renewal and policy rollout in
+your deployment.
+
+Run the separate HTTPS and Evidence checks with OpenSSL supporting
+`req -addext`, `rstack` 0.59.0 and a clean standalone Evidence example.
+Use the earlier build and CLI settings. Point `stack` at the source checkout
+used for the builds. To verify a packed installation instead of the workspace
+in the runtime and CLI, set `DISCOVERY_ADAPTOR_DIR` to the absolute installed
+package directory.
+
+```sh
+stack=/absolute/path/to/registry-stack
+export DISCOVERY_SCRATCH="$(mktemp -d)"
+export ADAPTER_EXAMPLES_DIR="$stack/products/adapter/examples"
+export EVIDENCE_EXAMPLE_DIR="$stack/products/evidence/examples/standalone"
+npm run check:discovery:live
+npm run check:discovery:providers
+```
+
+The TLS test trusts a disposable loopback certificate only in its child
+process. The Evidence check copies the public example into scratch and uses
+`rstack dev` to start and stop an isolated provider and local issuer. It
+compares a visible handle with a changed revision without requesting an
+assertion. Neither check needs credentials from a live institution.
 
 ## Publish another service
 
@@ -90,6 +127,22 @@ its browser UI.
 2. Validate with `rstack manifest validate services.json --deny-warnings` and
    render with `rstack manifest render services.json --artifact-format catalog > catalog.json`.
    Publish those reviewed bytes as public JSON over HTTPS.
+   To list selected operations, use the catalogue-capable Manifest CLI with
+   the reviewed local JSON document. For example, with the example inputs
+   and the build settings above, run the following command.
+
+   ```sh
+   "$DISCOVERY_BIN_DIR/registry-manifest" render pilot/discovery/fixtures/services.json \
+     --artifact-format catalog \
+     --openapi "opencrvs=$ADAPTER_EXAMPLES_DIR/opencrvs-consultation/generated/openapi.json" \
+     --operation opencrvs=lookupBirthRegistrations \
+     --openapi "dhis2=$ADAPTER_EXAMPLES_DIR/dhis2-consultation/generated/openapi.json" \
+     --operation dhis2=searchPeopleSummary
+   ```
+
+   Check the service ID, method, relative path, summary and SHA-256 for
+   each selection. Only the selected operations become public. The digest
+   covers the whole file, including unselected operations and whitespace.
 3. Add the approved source under `origins` in the Discovery project, then
    rebuild and deploy the directory package following its operator guide.
 

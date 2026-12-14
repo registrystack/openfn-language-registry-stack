@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "@openfn/language-common": "3.3.4",
+    "@registrystack/client": "0.59.0",
     "@registrystack/client-node": "0.59.0"
   },
   "devDependencies": {

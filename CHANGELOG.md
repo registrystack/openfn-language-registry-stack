@@ -4,6 +4,13 @@
 
 ### Added
 
+- Browse participants by publication and inspect selected OpenAPI operations.
+  Use `checkAccess()` with a dedicated OpenFn credential to check a Registry
+  Adapter Consultation operation or Evidence definition. Visibility is
+  advisory. Missing entries, stale approvals and outages report `unknown`.
+  Deploy the matching Discovery reader and rebuild enriched catalogues first.
+  The Discovery workspace now also uses the generated TypeScript client
+  0.59.0 for Evidence definitions. The signed Evidence adaptor stays on 0.45.
 - `@openfn/language-registry-discovery` provides metadata, service listings
   and a reviewed public JSON GET through Registry Discovery or X-Road REST.
   Native Evidence discovery uses `@registrystack/client-node` 0.59.0. Mixed

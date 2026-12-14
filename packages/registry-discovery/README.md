@@ -1,14 +1,14 @@
 # Registry Discovery for OpenFn
 
-Use `@openfn/language-registry-discovery` to browse a public catalogue or an
-X-Road REST directory. An implementer can review a service once, configure
+Use `@openfn/language-registry-discovery` to browse a public catalogue or try
+experimental X-Road REST discovery. An implementer can review a service once, configure
 the approved route in OpenFn, and keep the same job when changing directories.
 Discovery supplies descriptions. Each provider still controls access.
 
 Use Node 24.11 or later on macOS arm64 or glibc Linux arm64/x64. Install from
 the workspace or a locally packed tarball. This beta adaptor is separate from
 the pinned Lightning container pilot. The [configuration schema](configuration-schema.json)
-documents the three choices for `state.configuration`. The runtime also checks
+documents the six choices for `state.configuration`. The runtime also checks
 canonical URLs, matching instances and live responses.
 
 ## Find a service
@@ -41,6 +41,166 @@ listed even when its provider requires separate authentication. For example,
 a ministry can publish descriptions of OpenCRVS and DHIS2 consultation APIs.
 Use the provider's own adaptor, authorization and data handling rules to
 access restricted records.
+
+### Browse institutions and inspect a service
+
+Use this connection to group the editor tree by publication. Omit `filters`
+for the complete directory. A participant ID can default to the catalogue
+base URL. Two origins claiming the same ID remain separate, and an origin
+can have zero services. The publisher may differ from the API operator.
+
+```json
+{
+  "mode": "participants",
+  "baseUrl": "https://directory.example.org",
+  "filters": { "originId": "ministry" }
+}
+```
+
+Use one of these operations per step. A participants connection can supply
+default filters. Explicit job filters replace the defaults. Filters intersect
+and match exactly. They narrow the public listing and confer no authority.
+
+```js
+listParticipants();
+```
+
+```js
+listServices({ originId: "ministry", participantId: "https://health.example.org/ministry" });
+```
+
+```js
+listOperations({ recordId: state.data.recordId });
+```
+
+Pass the selected record ID as a string. The last step returns `record`,
+`operations` and, for a selected contract, `openapiDigest`. The participant tree
+uses two requests regardless of the number of services. Operation details load
+only on selection. The adaptor retries one inconsistent pair of directory
+reads. Repeated drift stops the lookup. A known service without published
+operations returns an empty list. An unknown ID or unsupported directory
+route fails the lookup. Ask the operator to update Discovery and rebuild
+older packages to include publishers with zero services.
+
+## Check what one provider connection can see
+
+Use a dedicated OpenFn credential and run this explicit job.
+
+```js
+checkAccess();
+```
+
+Only `state.data.status` and `state.data.reason` describe the result. A
+`visible` result means one matching entry appeared on this call. It cannot
+guarantee that a request involving a particular person, record, consent or
+purpose will succeed. An `unknown` result establishes neither permission
+nor denial. The provider authorizes each actual request. Do not use these
+results as an authorization gate. They can change between calls.
+
+Store the bearer token in the OpenFn credential. Replace the placeholders
+below there. Never put a real token in job source, input data, catalogue
+documents or an example file. The adaptor reads the configured token for
+each check. The operator must renew expired tokens through the credential
+manager. There is no automatic renewal. Access checks use HTTPS, refuse
+redirects and require a private `Cache-Control: no-store` response. Use
+loopback development mode only with disposable test credentials. The editor
+returns an empty tree for either private mode. It never calls the provider.
+
+### Registry Adapter Consultation
+
+`baseUrl` is the public Discovery URL. Review the provider address independently
+and pin it in `service.endpointUrl`, including the `/govstack/registries`
+mount. Review the exact bytes of both the publication and the local OpenAPI
+document. Copy the selected operation and check the collection, registry,
+view, versioned contract and named input against the provider's configuration.
+
+```json
+{
+  "mode": "consultation",
+  "baseUrl": "https://directory.example.org",
+  "token": "REPLACE_IN_OPENFN",
+  "service": {
+    "recordId": "urn:example:record:birth",
+    "serviceId": "https://health.example.org/services/opencrvs",
+    "participantId": "https://health.example.org/ministry",
+    "originId": "ministry",
+    "originUrl": "https://health.example.org/catalog.json",
+    "originContentDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "endpointUrl": "https://opencrvs.example.org/govstack/registries"
+  },
+  "operation": {
+    "openapiDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "operationId": "lookupBirthRegistrations",
+    "method": "POST",
+    "path": "/v1/collections/birth-registrations/lookup",
+    "collectionId": "birth-registrations",
+    "registry": "https://registry.example/registries/civil",
+    "contract": "https://registry.example/contracts/1.0.0-draft/openapi.yaml",
+    "capability": "lookup",
+    "view": "birth-summary",
+    "selector": "by-tracking-id"
+  }
+}
+```
+
+The adaptor first rechecks the public record and operation. A change to
+the approved publication, including its formatting, requires review. Changes
+to other publications do not. Only the configured Adapter receives the
+credential, on `GET /v1/capabilities` relative to its mount. Registry Adapter
+journals this check. Its policy must be loaded and the presented token
+must carry the current scopes. The example
+never submits the lookup POST. Supported reads are `lookup` with a selector,
+`search` with a named search, and `list` or `retrieve` without either.
+For DHIS2 the example search uses collection `people-summary`, operation
+`searchPeopleSummary`, view `person-summary` and search `by-org-unit`.
+The matcher follows Registry Adapter's current provider rules, including
+a single named input for lookup or search and one view per collection.
+The contract URL is compared as an identifier and never fetched. Adapter
+reports its versioned contract identifier. It cannot attest to a running
+server's OpenAPI bytes. Update the contract identifier when the API changes.
+
+### Evidence definitions
+
+This credential points directly to the approved Evidence provider. Use the
+reviewed values for a single definition. This check is independent of public
+Discovery. The generated `@registrystack/client` 0.59.0 client calls only
+`GET /v1/evidence-definitions`. No assertion or subject identifier is needed.
+
+```json
+{
+  "mode": "evidence-definition",
+  "baseUrl": "https://evidence.example.org",
+  "token": "REPLACE_IN_OPENFN",
+  "definition": {
+    "audience": "urn:example:audience:standalone-app",
+    "issuedBy": "urn:example:issuer",
+    "providedBy": "urn:example:provider",
+    "handle": "adult-status",
+    "requirement": "urn:example:requirement:adult-status:v1",
+    "purpose": "age-check",
+    "evidenceType": "urn:example:evidence-type:adult-status",
+    "configurationRevision": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  }
+}
+```
+
+### Resolve an unknown result
+
+| Reason | What to check |
+| --- | --- |
+| `directory` | Verify the directory version, record ID, TLS, response bounds and package consistency. |
+| `stale` | Compare the published source, endpoint, digest and operation with the local approval. |
+| `authentication` | The provider returned 401 or 403. Check the credential, audience and scope with its owner. |
+| `unsupported` | Check whether this deployment serves the required metadata route. |
+| `unavailable` | Retry after a timeout, rate limit, outage or provider journal availability issue. |
+| `invalid-response` | Check response format, cache policy, version and duplicate entries. |
+| `not-listed` | Ask the provider whether the selected entry is visible to this requester. |
+| `mismatch` | Review the provider's current identity and contract or definition revision. |
+
+A malformed local configuration fails the job before the provider check.
+The four public modes accept no bearer token. For a catalogue above the 4 MiB
+client limit use the participant filters to reduce the listing. Do not
+silently substitute an incomplete result.
 
 ## Read a public JSON resource
 
@@ -136,7 +296,7 @@ mapping with its owner. Each returned binding must cover every required type.
 These are descriptions only. Requesting and verifying signed Evidence remains
 a separate, authenticated operation.
 
-## Prepare an X-Road 8 Connector draft offline
+## Prepare an X-Road 8 beta 2 Connector draft offline
 
 Run `registry-plan-connector public-input.json` or import `planRegistration`
 from `@openfn/language-registry-discovery/connector`. Provide a validated
