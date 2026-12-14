@@ -18,31 +18,14 @@
   Native Evidence discovery uses `@registrystack/client-node` 0.59.0. Mixed
   service listings require Discovery with `/v1/catalog`. The 0.45 pilot stays
   on its existing clients and deployment images.
-- `registry-plan-connector` prepares offline X-Road 8 REST registration
-  drafts from Manifest and OpenAPI. The local comparison includes synthetic
-  OpenCRVS and DHIS2 service descriptions and an X-Road HTTP simulator.
-- The event bridge accepts `BREG_BIND_HOST=127.0.0.1` for host-local receivers.
-  Its existing `0.0.0.0` default remains unchanged.
-- `@openfn/language-registry-casework` wraps the native Casework client for
-  requester review requests and results, source inboxes and task grants.
-- The BREG adaptor selects native Actions and Proposal Get authority for
-  `startProposal`, `getProposal`, and replay-safe `submitProposal` operations.
-- The generated pilot restores a correction workflow using native Proposals,
-  Casework review, and a separate manual Apply step.
-
-### Changed
-
-- **Breaking (Discovery adaptor):** Align `@openfn/language-registry-discovery`
-  and `pilot/discovery` with standard W3C DCAT 3 JSON-LD (`profile: dcat-jsonld`
-  with local OpenAPI `contracts`) and DSP 2025-1 (`profile: dsp-2025-1`) instead
-  of the pilot `registry-manifest-catalog/v1` origin format.
-  - `participantId` is no longer required on `discovery` or `consultation`
-    service approvals, `DataServiceRecord` entries or `ParticipantRecord`
-    entries. Ordinary DCAT 3 services carry optional `publisher`, `publisherId`,
-    `description` and `servesDatasets` instead, and `participantId` is reserved
-    for explicit DSP 2025-1 identities. Filtering by `participantId` never
-    matches records where `participantId` is absent.
-  - `discovery` and `consultation` approvals now pin exact equality (including
+- The Discovery adaptor and pilot browse DCAT 3 JSON-LD (`dcat-jsonld`)
+  and public DSP 2025-1 (`dsp-2025-1`) sources through Registry Discovery.
+  - `participantId` is optional on `discovery` and `consultation` approvals
+    and on service and participant records. Ordinary DCAT 3 services can
+    carry `publisher`, `publisherId`, `description` and `servesDatasets`.
+    Only explicit DSP 2025-1 identities carry `participantId`. Filtering
+    by `participantId` excludes records where it is absent.
+  - `discovery` and `consultation` approvals pin exact equality (including
     absence) on `publisher`, `publisherId` and `participantId`, so adding,
     removing or changing a publisher claim invalidates approval and requires
     explicit review. `discovery` also accepts optional `recordId`, and
@@ -59,11 +42,25 @@
     refuses operations without an explicit `operationId` without inventing one.
   - DSP 2025-1 connectors (`serviceKind: "dsp-connector"`, `conformsTo`
     including `"https://w3id.org/dspace/2025/1"`) are visible and
-    distinguishable in catalog browse results and explicitly refused for
+    distinguishable in catalog browse results and excluded from
     ordinary API selection (`getPublicService`, `listOperations`, `checkAccess`).
   - Native REST APIs (such as OpenSPP's `/api/v2/spp` routes) browse cleanly as
     ordinary `data-service` entries and are never accepted by Registry Adapter
     Consultation mode.
+- `registry-plan-connector` prepares offline X-Road 8 REST registration
+  drafts from Manifest and OpenAPI. The local comparison includes synthetic
+  OpenCRVS and DHIS2 service descriptions and an X-Road HTTP simulator.
+- The event bridge accepts `BREG_BIND_HOST=127.0.0.1` for host-local receivers.
+  Its existing `0.0.0.0` default remains unchanged.
+- `@openfn/language-registry-casework` wraps the native Casework client for
+  requester review requests and results, source inboxes and task grants.
+- The BREG adaptor selects native Actions and Proposal Get authority for
+  `startProposal`, `getProposal`, and replay-safe `submitProposal` operations.
+- The generated pilot restores a correction workflow using native Proposals,
+  Casework review, and a separate manual Apply step.
+
+### Changed
+
 - Workspace checks require Node 24.11 or later to match the native clients.
   Deploy the Registry Discovery catalogue feature before enabling mixed
   discovery. X-Road REST support is experimental and tested with local HTTP
