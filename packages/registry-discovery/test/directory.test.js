@@ -32,6 +32,10 @@ async function setup(t) {
         (!id || fixture.ignoreIdFilter || item.serviceId === id));
       return response.end(JSON.stringify({ catalogRevision: digest, items }));
     }
+    if (path === "/v1/operations") {
+      assert.equal(request.url, "/v1/operations?recordId=" + encodeURIComponent(fixture.items[0].recordId));
+      return response.end(JSON.stringify(fixture.listing));
+    }
     if (path === "/v1/regions") {
       if (fixture.contentType) response.setHeader("content-type", fixture.contentType);
       if (fixture.status) response.writeHead(fixture.status, { location: "/forbidden" });
@@ -97,6 +101,47 @@ test("a fresh exact match is required even after a successful editor preview and
   items.splice(0, 1, original, { ...original, recordId: "urn:example:record:3" });
   await assert.rejects(job({ configuration }), /one/);
   assert.equal(paths.filter(path => path === "/v1/regions").length, 1);
+});
+
+test("a contract-backed public GET requires the reviewed digest and a fresh literal match", async t => {
+  const fixture = await setup(t);
+  const { configuration, items, paths } = fixture;
+  const [record] = items;
+  const contractUrl = "https://health.example.org/regions.openapi.json";
+  record.endpointDescription = contractUrl;
+  const openapiDigest = "sha256:" + "a".repeat(64);
+  const operation = { method: "GET", path: configuration.service.path };
+  const empty = { catalogRevision: digest, originContentDigest: digest,
+    recordId: record.recordId, serviceId: record.serviceId, items: [] };
+  const published = { ...empty, contractUrl, openapiDigest, items: [operation] };
+  const run = () => getPublicService()({ configuration });
+  // A description link alone does not imply an indexed contract.
+  fixture.listing = empty;
+  assert.deepEqual((await run()).data, regions);
+  fixture.listing = published;
+  await assert.rejects(run(), /openapiDigest/);
+  configuration.service.openapiDigest = openapiDigest;
+  assert.deepEqual((await run()).data, regions);
+  for (const change of [
+    { openapiDigest: digest }, { catalogRevision: openapiDigest }, { originContentDigest: openapiDigest },
+    { contractUrl: "https://health.example.org/other.json" }, { recordId: "urn:other" },
+    { items: [{ ...operation, method: "POST" }] }, { items: [{ ...operation, path: "/v1/{collection}" }] },
+  ]) {
+    fixture.listing = { ...published, ...change };
+    await assert.rejects(run(), /contract|operation|catalog/i);
+  }
+  fixture.listing = empty;
+  await assert.rejects(run(), /contract|operation/i);
+  delete record.endpointDescription;
+  await assert.rejects(run(), /contract|operation/i);
+  assert.equal(paths.filter(path => path === "/v1/regions").length, 2);
+});
+
+test("a DSP profile on a data-service cannot authorize an ordinary GET", async t => {
+  const { configuration, items, paths } = await setup(t);
+  items[0].conformsTo = [dspProfile];
+  await assert.rejects(getPublicService()({ configuration }), /service|catalog|DSP/i);
+  assert.deepEqual(paths, ["/v1/catalog"]);
 });
 
 test("endpointUrl path prefixes are preserved and cannot be escaped by path traversal", async t => {

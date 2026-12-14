@@ -209,6 +209,7 @@ export async function startLab({ fixtures = false, independent = false } = {}) {
       originId: 'example-dcat',
       originUrl: directory.dcatUrl,
       originContentDigest,
+      openapiDigest: sha256(statusOpenApi),
       endpointUrl,
       path,
     };

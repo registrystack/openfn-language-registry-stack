@@ -4,7 +4,7 @@ import { URL } from "node:url";
 import { identifier, listXRoad, validCode } from "./xroad.js";
 import {
   digest, text, recordIdentifier, catalog, namedOperation,
-  participants, participantGroups, services, selection,
+  participants, participantGroups, services, selection, readOperations,
 } from "./directory.js";
 import { consultationVisibility, validateConsultation } from "./consultation.js";
 export * from "@openfn/language-common";
@@ -59,11 +59,14 @@ function directory(config) {
   const baseUrl = base(config.baseUrl, development);
   let approved;
   if (service !== undefined) {
-    onlyFields(service, mode === "xroad" ? ["serviceCode", "path"] : [...servicePins, "recordId", "path"]);
+    onlyFields(service, mode === "xroad" ? ["serviceCode", "path"] : [...servicePins, "recordId", "path", "openapiDigest"]);
     checkPath(service.path);
     if (mode === "xroad") {
       if (!validCode(service.serviceCode)) throw new Error("Check the approved X-Road serviceCode");
     } else {
+      if (service.openapiDigest !== undefined && !digest(service.openapiDigest)) {
+        throw new Error("Supply the reviewed SHA-256 openapiDigest for the public GET");
+      }
       approved = approvedEndpoint(service, development);
       approvedTarget(approved, service.path);
     }
@@ -105,6 +108,12 @@ function participantLabel(group) {
   return details.length ? `${heading} (${details.join(", ")})` : heading;
 }
 
+function serviceLabel(row, group) {
+  if (row.publisher === group.publisher && row.publisherId === group.publisherId) return row.title;
+  const publisher = [row.publisher, row.publisherId].filter(Boolean).join(", ");
+  return publisher ? row.title + " (published by " + publisher + ")" : row.title;
+}
+
 // The editor caches this public view. Never use its results for routing.
 export async function metadata(configuration) {
   if (["consultation", "evidence-definition"].includes(configuration?.mode)) {
@@ -116,7 +125,7 @@ export async function metadata(configuration) {
     const groups = await participantGroups(publicDirectory(configuration), configuration.filters);
     return node("participants", "Participants", "directory", groups.map(group =>
       node(group.originId, participantLabel(group), "participant",
-        group.services.map(row => node(row.recordId, row.title, row.serviceKind)))));
+        group.services.map(row => node(row.recordId, serviceLabel(row, group), row.serviceKind)))));
   }
   const entries = await browse(configuration);
   const children = entries.map(row => {
@@ -170,13 +179,25 @@ async function readPublic(config) {
     return read(prefix + service.path, { headers: { "X-Road-Client": identifier(config.clientId, "clientId") } });
   }
 
-  const rows = catalog(await read("/v1/catalog?serviceId=" + encodeURIComponent(service.serviceId) +
-    "&serviceKind=data-service"));
+  const listing = await read("/v1/catalog?serviceId=" + encodeURIComponent(service.serviceId) +
+    "&serviceKind=data-service");
+  const rows = catalog(listing);
   const matches = rows.filter(row => row.serviceKind === "data-service" && row.originId === service.originId &&
     row.serviceId === service.serviceId &&
     (service.recordId === undefined || row.recordId === service.recordId));
   if (matches.length !== 1 || !servicePins.every(field => matches[0][field] === service[field])) {
     throw new Error("Expected one unchanged approved service. Review the current catalog before updating the connection.");
+  }
+  // Discovery indexes contracts only for services with an endpointDescription.
+  // A link alone does not mean the operator has approved a contract.
+  const [record] = matches;
+  if (record.endpointDescription !== undefined || service.openapiDigest !== undefined) {
+    const detail = await readOperations(read, record, listing.catalogRevision);
+    if (!detail || detail.openapiDigest !== service.openapiDigest ||
+        (service.openapiDigest !== undefined && (detail.contractUrl !== record.endpointDescription ||
+          !detail.operations.some(item => item.method === "GET" && item.path === service.path)))) {
+      throw new Error("Review the current OpenAPI contract, service.openapiDigest and exact GET path before calling this service.");
+    }
   }
   // Only the locally approved URL and literal path can receive traffic. No
   // response from a directory or preceding job can choose a destination.

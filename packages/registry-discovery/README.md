@@ -53,7 +53,8 @@ and publisher claim without requiring a `participantId`. Only DSP 2025-1
 origins carry an explicit `participantId`, and filtering by `participantId`
 never matches records where `participantId` is absent. Two origins carrying
 identical publisher claims remain separate, and an origin can have zero
-services. The publisher may differ from the API operator.
+services. When a service names another publisher, the editor shows that
+claim beside the service title. The publisher may differ from the API operator.
 
 ```json
 {
@@ -231,8 +232,12 @@ silently substitute an incomplete result.
 
 Check a selected `data-service` against the approved origin and the provider's
 API documentation. Verify the SHA-256 digest of the actual published DCAT 3
-JSON-LD bytes independently. Put the reviewed values in the connection, never
-in data supplied to the job. Replace the illustrative digest below. Omit
+JSON-LD bytes independently. Use `listOperations({ recordId })` to see whether
+Discovery has indexed an OpenAPI contract for this service. If it has, verify
+the SHA-256 digest of the exact reviewed contract bytes and set
+`service.openapiDigest`. Omit that field when no contract is indexed, even
+if the catalogue links a description. Put the reviewed values in the connection,
+never in data supplied to the job. Replace the illustrative digests below. Omit
 `publisher`, `publisherId` or `participantId` when the reviewed catalog record
 omits them.
 
@@ -247,6 +252,7 @@ omits them.
     "originId": "ministry",
     "originUrl": "https://health.example.org/dcat.jsonld",
     "originContentDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "openapiDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "endpointUrl": "https://regions.example.org",
     "path": "/v1/regions"
   }
@@ -262,9 +268,13 @@ getPublicService();
 Each run queries the current catalogue by service IRI for ordinary
 `data-service` entries. Exactly one record for that `originId` and `serviceId`
 must match every reviewed field, including exact publisher claims (and their
-absence when omitted). A `dsp-connector` entry is never accepted. A change
-anywhere in the publication can change its digest. Check the publication and
-update the connection only after review. A fresh query sees the directory's
+absence when omitted). The adaptor refuses DSP connectors, including entries
+that declare the DSP 2025-1 profile under an ordinary service kind.
+For a linked description, each run also checks the current operations.
+An indexed contract must match the approved digest and list the exact GET
+path. A template cannot stand in for a literal path. Adding, replacing or
+withdrawing a contract stops the call until you review the change and update
+the connection. A fresh query sees the directory's
 current package, which may predate a publisher change. The operator must
 refresh it. The request uses only the configured `endpointUrl` and literal
 `path`, verified to stay within the approved origin and path prefix.

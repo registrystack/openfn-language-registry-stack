@@ -47,6 +47,9 @@
     removing or changing a publisher claim invalidates approval and requires
     explicit review. `discovery` also accepts optional `recordId`, and
     `consultation` accepts optional `operation.contractUrl`.
+  - For public GETs with an indexed contract, set `service.openapiDigest` to
+    the SHA-256 digest of the reviewed OpenAPI bytes. Each call rechecks the
+    digest and exact GET path. Omit the digest for services without a contract.
   - `/v1/participants` records require `sourceKind` (`"dcat"` or `"dsp"`),
     accept optional `datasetCount`, and keep distinct origins with identical
     publisher claims separate in `listParticipants` and `metadata`.

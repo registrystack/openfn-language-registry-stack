@@ -321,15 +321,17 @@ test('OpenFn handles independent DCAT services, unnamed operations, claim and co
       endpointUrl: publicEndpoint, path: '/v1/regions',
     },
   }));
-  const regions = await runWorkflow({
+  const publicConfig = {
     mode: 'discovery', baseUrl, development: true,
     service: {
       serviceId: sharedServiceId, originId: 'regions-primary', originUrl: regionsOriginA.originUrl,
       originContentDigest: originDigest, publisher: 'Ministry of Health',
-      endpointUrl: publicEndpoint, path: '/v1/regions',
+      endpointUrl: publicEndpoint, path: '/v1/regions', openapiDigest: sharedRegionsDigest,
     },
-  });
-  assert.deepEqual(regions, [{ code: 'N', name: 'North' }]);
+  };
+  assert.deepEqual(await runWorkflow(publicConfig), [{ code: 'N', name: 'North' }]);
+  state.operations.get(regionsOriginA.recordId).openapiDigest = digest('changed-regions-contract');
+  await assert.rejects(runWorkflow(publicConfig), /getPublicService failed/);
   assert.deepEqual(publicApiCalls, ['/v1/regions']);
 
   // Independent DCAT Consultation check works without participantId and browses unnamed operations cleanly.

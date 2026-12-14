@@ -174,6 +174,10 @@ test("service approval is complete, literal and specific to one mode", () => {
   }
   rejects({ ...discovery, service: route });
   rejects({ ...xroad, service });
+  const { openapiDigest } = consultation.operation;
+  accepts({ ...discovery, service: { ...service, openapiDigest } });
+  rejects({ ...discovery, service: { ...service, openapiDigest: "invalid" } });
+  rejects({ ...xroad, service: { ...route, openapiDigest } });
   rejects({ ...discovery, service: { ...service, originContentDigest: "sha256:" + "X".repeat(64) } });
   rejects({ ...discovery, service: { ...service, originUrl: "https://user@example.org/catalog" } });
 });

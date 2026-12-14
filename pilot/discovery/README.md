@@ -61,8 +61,9 @@ while `--independent` packages the standalone
 [OpenAPI contract](fixtures/status.openapi.json) directly without running
 `registry-manifest`. Discovery packages it alongside a separate
 [Evidence publication](fixtures/publication/README.md). OpenFn lists the
-mixed catalogue, checks the selected service against the independently
-prepared publication, and calls the local provider. The native client resolves
+mixed catalogue, checks the publication and contract digests against the
+locally prepared bytes, and verifies `GET /v1/regions` before calling the
+local provider. The native client resolves
 the adult-status requirement and finds one Evidence binding. Expect
 `dcatServices: 4` with matching identifiers, endpoints and provenance in the
 DCAT export. This checks a connector's metadata input. It supplies no
@@ -180,7 +181,9 @@ Registry Manifest:
 
 4. Browse with `listServices();` before configuring a call. Review the source,
    publisher claim, published digest, contract digest, endpoint and operation
-   with the service owner. Listing a service grants no rights to invoke it.
+   with the service owner. For a public GET, set `service.openapiDigest` to
+   the reviewed OpenAPI digest if Discovery indexes a contract. Listing a
+   service grants no rights to invoke it.
 
 ## Preview X-Road registration
 

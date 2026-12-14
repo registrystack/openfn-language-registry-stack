@@ -157,6 +157,8 @@ test('a stale selection, publisher change, contract-only change, withdrawn recor
   // DSP connector can never pass consultation approval.
   signals.catalogItems = [{ ...record, serviceKind: 'dsp-connector', participantId: 'urn:dsp:ministry', conformsTo: [dspProfile] }];
   assert.deepEqual(await run(), { status: 'unknown', reason: 'directory' });
+  signals.catalogItems = [{ ...record, conformsTo: [dspProfile] }];
+  assert.deepEqual(await run(), { status: 'unknown', reason: 'directory' });
   delete signals.catalogItems;
   assert.ok(!calls.includes('provider'));
 });
@@ -218,6 +220,11 @@ test('participant metadata renders readable labels when publisher or participant
   assert.equal(multiAgencyTree.children.length, 2);
   assert.equal(multiAgencyTree.children[0].children[0].name, agencyService.recordId);
   assert.equal(multiAgencyTree.children[1].children[0].name, attributedService.recordId);
+  assert.match(multiAgencyTree.children[0].children[0].label, /Civil Agency/);
+  assert.match(multiAgencyTree.children[1].children[0].label, /Local Office/);
+  agencyService.publisher = portalOrigin.publisher;
+  const sameNameTree = await metadata(browse);
+  assert.ok(sameNameTree.children[0].children[0].label.includes(agencyService.publisherId));
 });
 
 test('native OpenSPP API is browsable as ordinary data-service and never accepted by consultation mode', async t => {

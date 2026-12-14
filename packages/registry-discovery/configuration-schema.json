@@ -23,6 +23,7 @@
             "originId": { "$ref": "#/definitions/identifier" },
             "originUrl": { "type": "string", "description": "Exact publication URL in the reviewed catalogue record." },
             "originContentDigest": { "$ref": "#/definitions/digest" },
+            "openapiDigest": { "$ref": "#/definitions/digest" },
             "publisher": { "$ref": "#/definitions/text" },
             "publisherId": { "$ref": "#/definitions/identifier" },
             "participantId": { "$ref": "#/definitions/identifier" },

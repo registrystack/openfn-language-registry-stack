@@ -73,6 +73,9 @@ export function catalog(response, { browse = false } = {}) {
           !row.evidenceTypeIds.length || !row.evidenceTypeIds.every(text)))) {
       throw new Error("Invalid or duplicate service in the catalog");
     }
+    if (!browse && row.serviceKind === "data-service" && row.conformsTo?.includes(DSP_PROFILE)) {
+      throw new Error("A DSP connector cannot be selected as an ordinary service");
+    }
     return true;
   });
 }
@@ -224,6 +227,21 @@ export function namedOperation(selected, operationId) {
   return matches[0];
 }
 
+export async function readOperations(read, record, catalogRevision) {
+  const response = await read("/v1/operations?recordId=" + encodeURIComponent(record.recordId));
+  // The old record may have no endpoint for a newly published operation.
+  // Compare snapshots before validating their contents against each other.
+  if (digest(response?.catalogRevision) && digest(response.originContentDigest) &&
+      (catalogRevision !== response.catalogRevision ||
+       record.originContentDigest !== response.originContentDigest)) return undefined;
+  return {
+    record,
+    operations: operations(response, record),
+    openapiDigest: response.openapiDigest,
+    contractUrl: response.contractUrl,
+  };
+}
+
 export async function selection(read, recordId) {
   if (!recordIdentifier(recordId)) throw new Error("Specify a single recordId from the catalog");
   const query = "?recordId=" + encodeURIComponent(recordId);
@@ -233,19 +251,8 @@ export async function selection(read, recordId) {
     if (records.length !== 1 || records[0].recordId !== recordId) {
       throw new Error("Expected one matching service record. Refresh the catalog.");
     }
-    const [record] = records;
-    const response = await read("/v1/operations" + query);
-    // The old record may have no endpoint for a newly published operation.
-    // Compare snapshots before validating their contents against each other.
-    if (digest(response?.catalogRevision) && digest(response.originContentDigest) &&
-        (listing.catalogRevision !== response.catalogRevision ||
-         record.originContentDigest !== response.originContentDigest)) continue;
-    return {
-      record,
-      operations: operations(response, record),
-      openapiDigest: response.openapiDigest,
-      contractUrl: response.contractUrl,
-    };
+    const selected = await readOperations(read, records[0], listing.catalogRevision);
+    if (selected) return selected;
   }
   throw new Error("The catalog changed while reading operations. Refresh the directory.");
 }
