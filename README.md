@@ -3,9 +3,15 @@
 **Beta:** intended for supervised, self-hosted pilots. APIs and deployment
 configuration may change before 1.0.
 
+Use the [Discovery adaptor](packages/registry-discovery) to browse Registry
+Discovery, try experimental X-Road REST discovery and prepare offline Connector drafts.
+[Try one OpenFn job with both directories](pilot/discovery/README.md) using
+public region codes, synthetic OpenCRVS and DHIS2 descriptions and a local
+X-Road simulator. This standalone example leaves the container pilot unchanged.
+
 The BREG, Evidence and Casework adaptors target the published
 `@registrystack/client@0.45.0`. Use matching 0.45 runtimes and tools for new
-integrations. Run `npm run check` to verify the three adaptors and their OpenFn
+integrations with those adaptors. Run `npm run check` to verify the adaptors and their OpenFn
 composition. The Relay adaptor is removed: the 0.45 client has no Relay
 namespace.
 
@@ -62,7 +68,7 @@ regressing current state. Outbox delivery remains at least once.
 
 Use Docker Engine with Compose v2, or a compatible desktop Docker runtime,
 Python 3, and a POSIX shell. The build needs access to the pinned upstream images
-and Registry Stack release downloads. Host Node is needed for adaptor tests,
+and Registry Stack release downloads. Host Node 24.11+ is needed for adaptor tests,
 but setup performs its Node and Registry CLI work in containers.
 
 The released Lightning and worker images are `linux/amd64`; Apple Silicon uses

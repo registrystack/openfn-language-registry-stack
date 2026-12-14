@@ -4,6 +4,14 @@
 
 ### Added
 
+- `@openfn/language-registry-discovery` provides metadata, service listings
+  and a reviewed public JSON GET through Registry Discovery or X-Road REST.
+  Native Evidence discovery uses `@registrystack/client-node` 0.59.0. Mixed
+  service listings require Discovery with `/v1/catalog`. The 0.45 pilot stays
+  on its existing clients and deployment images.
+- `registry-plan-connector` prepares offline X-Road 8 REST registration
+  drafts from Manifest and OpenAPI. The local comparison includes synthetic
+  OpenCRVS and DHIS2 service descriptions and an X-Road HTTP simulator.
 - The event bridge accepts `BREG_BIND_HOST=127.0.0.1` for host-local receivers.
   Its existing `0.0.0.0` default remains unchanged.
 - `@openfn/language-registry-casework` wraps the native Casework client for
@@ -15,6 +23,10 @@
 
 ### Changed
 
+- Workspace checks require Node 24.11 or later to match the native clients.
+  Deploy the Registry Discovery catalogue feature before enabling mixed
+  discovery. X-Road REST support is experimental and tested with local HTTP
+  fixtures and upstream protocol examples.
 - The Evidence, BREG and Casework adaptors pin the published
   `@registrystack/client` 0.45.0. Configuration uses `attemptTimeoutMilliseconds`
   and `maximumResponseBytes`; the client's error kinds are kebab-case, and the

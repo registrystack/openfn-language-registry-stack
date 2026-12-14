@@ -1,0 +1,64 @@
+{
+  "apiVersion": "id.registrystack.org/formats/manifest/metadata/v1",
+  "kind": "ManifestMetadata",
+  "catalog": {
+    "id": "health-services",
+    "baseUrl": "https://health.example.org",
+    "title": "Ministry of Health services",
+    "description": "A fictional ministry publishes public descriptions of two restricted consultation services and a public directory of health regions.",
+    "publisher": {
+      "name": "Ministry of Health",
+      "iri": "https://health.example.org/ministry"
+    },
+    "participantId": "https://health.example.org/ministry"
+  },
+  "datasets": [
+    {
+      "id": "birth-registrations",
+      "title": "Birth registrations",
+      "description": "Registration summaries for recorded births.",
+      "entities": []
+    },
+    {
+      "id": "tracked-people",
+      "title": "DHIS2 Tracker registrations",
+      "description": "People registered with health programmes by reporting organisation unit.",
+      "entities": []
+    },
+    {
+      "id": "health-regions",
+      "title": "Health regions",
+      "description": "Public codes and names of the ministry's health regions.",
+      "entities": []
+    }
+  ],
+  "dataServices": [
+    {
+      "id": "opencrvs",
+      "iri": "https://health.example.org/services/opencrvs",
+      "title": "OpenCRVS birth registration",
+      "description": "Look up a single birth registration summary by tracking ID through the OpenCRVS consultation adapter.",
+      "endpointUrl": "https://opencrvs.example.org/govstack/registries",
+      "endpointDescription": "https://opencrvs.example.org/openapi.json",
+      "servesDatasets": ["birth-registrations"]
+    },
+    {
+      "id": "dhis2",
+      "iri": "https://health.example.org/services/dhis2",
+      "title": "DHIS2 Tracker",
+      "description": "Search for programme registrations by organisation unit through the DHIS2 consultation adapter.",
+      "endpointUrl": "https://dhis2.example.org/govstack/registries",
+      "endpointDescription": "https://dhis2.example.org/openapi.json",
+      "servesDatasets": ["tracked-people"]
+    },
+    {
+      "id": "regions",
+      "iri": "https://health.example.org/services/regions",
+      "title": "Health regions",
+      "description": "List public health region codes and names with GET /v1/regions.",
+      "endpointUrl": "https://regions.example.org",
+      "endpointDescription": "https://regions.example.org/openapi.json",
+      "servesDatasets": ["health-regions"]
+    }
+  ]
+}

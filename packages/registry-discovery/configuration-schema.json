@@ -1,0 +1,128 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Registry Discovery and X-Road directories",
+  "description": "Browse public service descriptions. Add a reviewed service only to read a specific public GET endpoint.",
+  "type": "object",
+  "oneOf": [
+    {
+      "title": "Registry Discovery catalogue",
+      "additionalProperties": false,
+      "required": ["mode", "baseUrl"],
+      "properties": {
+        "mode": { "const": "discovery" },
+        "baseUrl": { "$ref": "#/definitions/baseUrl" },
+        "development": { "$ref": "#/definitions/development" },
+        "service": {
+          "title": "Approved public data service",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["serviceId", "originId", "originUrl", "originContentDigest", "participantId", "endpointUrl", "path"],
+          "properties": {
+            "serviceId": { "$ref": "#/definitions/identifier" },
+            "originId": { "$ref": "#/definitions/identifier" },
+            "originUrl": { "type": "string", "description": "Exact publication URL in the reviewed catalogue record." },
+            "originContentDigest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+            "participantId": { "$ref": "#/definitions/identifier" },
+            "endpointUrl": { "type": "string", "description": "Approved provider base URL." },
+            "path": { "$ref": "#/definitions/path" }
+          }
+        }
+      }
+    },
+    {
+      "title": "X-Road REST directory",
+      "additionalProperties": false,
+      "required": ["mode", "baseUrl", "clientId", "subsystem"],
+      "properties": {
+        "mode": { "const": "xroad" },
+        "baseUrl": { "$ref": "#/definitions/baseUrl" },
+        "development": { "$ref": "#/definitions/development" },
+        "clientId": { "$ref": "#/definitions/subsystem" },
+        "subsystem": { "$ref": "#/definitions/subsystem" },
+        "service": {
+          "title": "Approved public X-Road service",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["serviceCode", "path"],
+          "properties": {
+            "serviceCode": { "type": "string", "pattern": "^[A-Za-z0-9'()+,.=?-]+$", "not": { "enum": [".", ".."] } },
+            "path": { "$ref": "#/definitions/path" }
+          }
+        }
+      }
+    },
+    {
+      "title": "Registry Discovery Evidence directory",
+      "additionalProperties": false,
+      "required": ["mode", "baseUrl"],
+      "properties": {
+        "mode": { "const": "evidence" },
+        "baseUrl": { "$ref": "#/definitions/baseUrl" },
+        "development": { "$ref": "#/definitions/development" },
+        "requirementId": { "$ref": "#/definitions/uriIdentifier" },
+        "jurisdiction": { "$ref": "#/definitions/uriIdentifier" }
+      },
+      "dependencies": { "jurisdiction": ["requirementId"] }
+    }
+  ],
+  "if": { "required": ["development"], "properties": { "development": { "const": true } } },
+  "then": {
+    "properties": {
+      "baseUrl": { "$ref": "#/definitions/loopback" },
+      "service": {
+        "type": "object",
+        "properties": {
+          "endpointUrl": { "$ref": "#/definitions/loopback" },
+          "originUrl": { "anyOf": [{ "$ref": "#/definitions/https" }, { "$ref": "#/definitions/loopback" }] }
+        }
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "baseUrl": { "$ref": "#/definitions/https" },
+      "service": {
+        "type": "object",
+        "properties": {
+          "endpointUrl": { "$ref": "#/definitions/https" },
+          "originUrl": { "$ref": "#/definitions/https" }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "baseUrl": {
+      "type": "string",
+      "description": "Canonical Discovery or X-Road security server URL without credentials, query or fragment."
+    },
+    "development": {
+      "type": "boolean",
+      "default": false,
+      "description": "Use only loopback connections and permit development services."
+    },
+    "https": {
+      "type": "string",
+      "pattern": "^https://(?:[a-z0-9.-]+|\\[[a-f0-9:]+\\])(?::[1-9][0-9]{0,4})?(?:/[^\\s?#\\\\]*)?$"
+    },
+    "loopback": {
+      "type": "string",
+      "pattern": "^https?://(?:127\\.0\\.0\\.1|localhost|\\[::1\\])(?::[1-9][0-9]{0,4})?(?:/[^\\s?#\\\\]*)?$"
+    },
+    "identifier": { "type": "string", "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f]+$" },
+    "uriIdentifier": {
+      "type": "string",
+      "maxLength": 4096,
+      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:[^\\s\\u0000-\\u001f\\u007f]+$"
+    },
+    "subsystem": {
+      "type": "string",
+      "description": "Raw instance/memberClass/memberCode/subsystemCode. Both subsystems must use the same instance.",
+      "pattern": "^(?!(?:[^/]+/)*\\.{1,2}(?:/|$))(?:[A-Za-z0-9'()+,.=?-]+/){3}[A-Za-z0-9'()+,.=?-]+$"
+    },
+    "path": {
+      "type": "string",
+      "description": "Literal GET path beginning with a slash, without parameters, templates or wildcards.",
+      "pattern": "^(?:/(?!\\.{1,2}(?:/|$))[A-Za-z0-9._~-]+)+$"
+    }
+  }
+}

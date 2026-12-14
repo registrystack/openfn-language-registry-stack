@@ -1,0 +1,32 @@
+{
+  "name": "@openfn/language-registry-discovery",
+  "version": "0.1.0",
+  "description": "Browse Registry Discovery in OpenFn with experimental X-Road REST support.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./connector": "./src/connector.js"
+  },
+  "bin": {
+    "registry-plan-connector": "bin/plan-connector.js"
+  },
+  "files": ["src", "bin", "configuration-schema.json", "README.md"],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "node --check src/index.js && node --check bin/plan-connector.js && npm test"
+  },
+  "engines": {
+    "node": ">=24.11.0"
+  },
+  "dependencies": {
+    "@openfn/language-common": "3.3.4",
+    "@registrystack/client-node": "0.59.0"
+  },
+  "devDependencies": {
+    "@openfn/compiler": "1.3.0",
+    "@openfn/runtime": "1.9.5",
+    "ajv": "8.20.0"
+  }
+}

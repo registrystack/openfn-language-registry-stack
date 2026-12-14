@@ -8,12 +8,15 @@
     "packages/*"
   ],
   "scripts": {
-    "check": "npm run check:evidence && npm run check:breg && npm run check:casework && npm run check:events && npm run check:pilot && npm run check:release",
+    "check": "npm run check:evidence && npm run check:breg && npm run check:casework && npm run check:events && npm run check:discovery && npm run check:pilot && npm run check:release",
     "check:evidence": "npm run check --workspace @openfn/language-registry-evidence",
     "check:breg": "npm run check --workspace @openfn/language-registry-breg",
     "check:casework": "npm run check --workspace @openfn/language-registry-casework",
     "check:events": "node --test services/event-bridge/test/*.test.js services/destination/test/*.test.js",
+    "check:discovery": "npm run check --workspace @openfn/language-registry-discovery && node --test pilot/discovery/*.test.mjs",
+    "check:discovery:live": "DISCOVERY_LIVE=1 DISCOVERY_CATALOG_LIVE=1 OPENFN_CLI=\"${OPENFN_CLI:-openfn}\" npm run check:discovery",
     "check:pilot": "node --experimental-vm-modules --no-warnings --test pilot/test/*.test.js && python3 -m unittest discover -s pilot/test -p \"*_test.py\"",
+    "demo:discovery": "node pilot/discovery/demo.mjs",
     "check:release": "python3 -m unittest deployment.test_release_tuple",
     "test": "npm run check",
     "pack:dry-run": "npm pack --dry-run --workspaces"
@@ -22,7 +25,7 @@
     "@openfn/language-http": "7.3.3"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=24.11.0"
   },
   "overrides": {
     "@openfn/language-common@3.3.4": {

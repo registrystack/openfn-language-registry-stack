@@ -1,0 +1,14 @@
+apiVersion: id.registrystack.org/formats/discovery/runtime/v1
+kind: DiscoveryRuntimeConfig
+listener:
+  bind: 127.0.0.1:38080
+  requestTimeoutMilliseconds: 10000
+package:
+  root: ${DISCOVERY_PACKAGE_ROOT}
+limits:
+  maximumRequestBytes: 65536
+  maximumResponseBytes: 1048576
+  maximumResultRecords: 100
+  maximumResultAlternatives: 100
+  shutdownGraceMilliseconds: 10000
+logLevel: info
