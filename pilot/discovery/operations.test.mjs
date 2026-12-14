@@ -14,6 +14,11 @@ import { runWorkflow } from './workflow.mjs';
 const digest = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 const contract = 'https://registry.example/contracts/1.0.0-draft/openapi.yaml';
 const examples = {
+  openspp: {
+    operationId: 'lookupIndividuals', method: 'POST', path: '/v1/collections/individuals/lookup',
+    collectionId: 'individuals', registry: 'https://registry.example/registries/social',
+    contract, capability: 'lookup', view: 'individual-status', selector: 'by-external-id',
+  },
   opencrvs: {
     operationId: 'lookupBirthRegistrations', method: 'POST', path: '/v1/collections/birth-registrations/lookup',
     collectionId: 'birth-registrations', registry: 'https://registry.example/registries/civil',
@@ -63,11 +68,20 @@ async function provider(t, operation) {
   };
 }
 
-test('OpenFn browses selected OpenCRVS and DHIS2 operations and checks each requester without calling a record API',
+test('OpenFn browses OpenSPP, OpenCRVS and DHIS2 operations and checks each requester without calling a record API',
   { skip: process.env.DISCOVERY_CATALOG_LIVE !== '1' }, async t => {
     const scratch = await mkdtemp(join(process.env.DISCOVERY_SCRATCH || tmpdir(), 'operations-'));
     t.after(() => rm(scratch, { recursive: true, force: true }));
     const project = structuredClone(source);
+    project.catalog.description = 'Three consultation services and a public directory of health regions.';
+    project.datasets.push({
+      id: 'individuals', title: 'Individuals', description: 'Individual registration status.', entities: [],
+    });
+    project.dataServices.push({
+      id: 'openspp', iri: 'https://health.example.org/services/openspp', title: 'OpenSPP',
+      description: 'Look up an individual’s registration status by external ID.',
+      servesDatasets: ['individuals'],
+    });
     const file = join(scratch, 'services.json');
     const args = ['render', file, '--artifact-format', 'catalog'];
     const approved = [];
@@ -87,7 +101,7 @@ test('OpenFn browses selected OpenCRVS and DHIS2 operations and checks each requ
     t.after(directory.close);
     const browse = { mode: 'participants', baseUrl: directory.url, development: true };
     const [participant] = await runWorkflow(browse, 'listParticipants');
-    assert.equal(participant.serviceCount, 3);
+    assert.equal(participant.serviceCount, 4);
     assert.equal(participant.participantId, source.catalog.participantId);
     const records = await runWorkflow(browse, 'listServices');
     for (const { service, api, operation } of approved) {
@@ -115,4 +129,31 @@ test('OpenFn browses selected OpenCRVS and DHIS2 operations and checks each requ
       assert.deepEqual(await check(), { status: 'unknown', reason: 'not-listed' });
       assert.deepEqual(api.requests, Array(3).fill('GET /govstack/registries/v1/capabilities'));
     }
+  });
+
+// The standalone OpenSPP example has its own publisher and advertises only
+// Lookup. Exercise its checked-in publication without contacting the provider.
+test('the OpenSPP publication preserves the social registry and its selected operation',
+  { skip: process.env.DISCOVERY_CATALOG_LIVE !== '1' || !process.env.ADAPTER_EXAMPLES_DIR }, async t => {
+    const example = join(process.env.ADAPTER_EXAMPLES_DIR, 'openspp-consultation');
+    const spec = join(example, 'generated/openapi.json');
+    const manifest = await runRegistry('registry-manifest', [
+      'render', join(example, 'manifest.json'), '--artifact-format', 'catalog',
+      '--openapi', 'openspp=' + spec, '--operation', 'openspp=lookupIndividuals',
+    ]);
+    const directory = await startDiscovery({ manifest });
+    t.after(directory.close);
+    const browse = { mode: 'participants', baseUrl: directory.url, development: true };
+    const records = await runWorkflow(browse, 'listServices');
+    const published = records.filter(row => row.originId === 'example-manifest');
+    assert.equal(published.length, 1);
+    const [record] = published;
+    assert.equal(record.participantId, 'https://social.example.org/office');
+    assert.equal(record.serviceId, 'https://social.example.org/services/openspp');
+    assert.equal(record.endpointUrl, 'https://adapter.example.org/govstack/registries');
+    assert.equal(record.originContentDigest, digest(manifest));
+    const detail = await runWorkflow(browse, 'listOperations', record.recordId);
+    assert.equal(detail.openapiDigest, digest(await readFile(spec)));
+    const { operationId, method, path } = examples.openspp;
+    assert.deepEqual(detail.operations, [{ operationId, method, path }]);
   });

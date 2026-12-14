@@ -86,14 +86,22 @@ its browser UI.
 
 ### Check caller visibility without sending records
 
-The live checks use small contracts by default. To check the complete
-generated Adapter OpenAPI files from Registry Stack, set the directory
-below. Each selected operation is published by Manifest and read back via
-Discovery. The two local Adapter HTTP fixtures expose the caller-visible
-listing only. The test changes callers and removes an operation from a
-fixture's response. It verifies that the next check reports `unknown` and
-that a changed OpenAPI digest stops before provider contact. This simulates
-revocation. An installed Adapter uses its configured policy and scopes on
+The [operations test](operations.test.mjs) adds OpenSPP to a temporary copy
+of the ministry publication. It selects `lookupIndividuals` for OpenSPP,
+`lookupBirthRegistrations` for OpenCRVS and `searchPeopleSummary` for DHIS2.
+Manifest publishes the selections and OpenFn reads them back via Discovery.
+The test uses small contracts by default. Set `ADAPTER_EXAMPLES_DIR` below
+to use all three generated Adapter OpenAPI files from Registry Stack,
+including `openspp-consultation/generated/openapi.json`. With this setting a
+second test renders the standalone `openspp-consultation/manifest.json`. It
+checks the Social Registry Office's service and publication digest and verifies
+that only Lookup appears, although the Adapter also supports Retrieve.
+
+Three local HTTP fixtures simulate the Adapter's caller-visible listing.
+No OpenSPP or Odoo instance is needed. The test changes callers and removes
+an operation from a fixture's response to simulate revocation. The next
+check reports `unknown`. A changed OpenAPI digest stops the check before
+provider contact. An installed Adapter uses its configured policy and scopes on
 the presented token. Test the actual issuer, renewal and policy rollout in
 your deployment.
 

@@ -153,6 +153,12 @@ never submits the lookup POST. Supported reads are `lookup` with a selector,
 `search` with a named search, and `list` or `retrieve` without either.
 For DHIS2 the example search uses collection `people-summary`, operation
 `searchPeopleSummary`, view `person-summary` and search `by-org-unit`.
+For OpenSPP the example uses registry `https://registry.example/registries/social`,
+collection `individuals`, capability `lookup`, view `individual-status` and
+selector `by-external-id`. Pin `lookupIndividuals` to
+`POST /v1/collections/individuals/lookup` and review the OpenSPP service
+and both digests separately. The visibility check needs no external ID.
+
 The matcher follows Registry Adapter's current provider rules, including
 a single named input for lookup or search and one view per collection.
 The contract URL is compared as an identifier and never fetched. Adapter

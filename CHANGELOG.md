@@ -11,6 +11,8 @@
   Deploy the matching Discovery reader and rebuild enriched catalogues first.
   The Discovery workspace now also uses the generated TypeScript client
   0.59.0 for Evidence definitions. The signed Evidence adaptor stays on 0.45.
+- The Discovery pilot checks caller visibility for OpenSPP's
+  `lookupIndividuals` alongside OpenCRVS and DHIS2 using local HTTP fixtures.
 - `@openfn/language-registry-discovery` provides metadata, service listings
   and a reviewed public JSON GET through Registry Discovery or X-Road REST.
   Native Evidence discovery uses `@registrystack/client-node` 0.59.0. Mixed
