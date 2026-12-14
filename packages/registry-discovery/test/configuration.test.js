@@ -14,8 +14,8 @@ const xroad = {
   clientId: "DEV/GOV/456/OpenFn", subsystem: "DEV/GOV/123/Registry",
 };
 const service = {
-  serviceId: "urn:example:regions", participantId: "urn:example:ministry",
-  originId: "ministry", originUrl: "https://provider.example.org/catalog.json",
+  serviceId: "urn:example:regions",
+  originId: "ministry", originUrl: "https://provider.example.org/dcat.jsonld",
   originContentDigest: "sha256:" + "a".repeat(64),
   endpointUrl: "https://provider.example.org/api", path: "/v1/regions",
 };
@@ -115,6 +115,14 @@ test("provider checks require dedicated password fields and complete closed pins
 test("Consultation settings describe a read and a reviewed Adapter mount, never a public GET route", () => {
   const { service, operation } = consultation;
   accepts({ ...consultation, service: { ...service, endpointUrl: service.endpointUrl + "/" } });
+  accepts({ ...consultation, service: { ...service, publisher: "Ministry of Health", publisherId: "https://health.example.org/ministry" } });
+  accepts({ ...consultation, operation: { ...operation, contractUrl: "https://provider.example.org/openapi.json" } });
+  rejects({ ...consultation, service: { ...service, publisher: "   " } });
+  rejects({ ...consultation, service: { ...service, publisherId: "has space" } });
+  rejects({ ...consultation, operation: { ...operation, contractUrl: "http://provider.example.org/openapi.json" } });
+  // Native OpenSPP endpoints never satisfy Adapter Consultation schema.
+  rejects({ ...consultation, service: { ...service, endpointUrl: "https://openspp.example.org/api/v2/spp" } });
+  rejects({ ...consultation, operation: { ...operation, path: "/api/v2/spp/Individual/{id}" } });
   rejects({ ...consultation, service: { ...service, path } });
   rejects({ ...consultation, service: { ...service, endpointUrl: service.endpointUrl + "/v1/capabilities" } });
   const { selector, ...common } = operation;
@@ -156,6 +164,13 @@ test("service approval is complete, literal and specific to one mode", () => {
       rejects({ ...config, service: { ...approved, path } });
     }
     rejects({ ...config, service: { ...approved, method: "GET" } });
+  }
+  accepts({ ...discovery, service: {
+    ...service, recordId: "urn:example:record:regions", publisher: "Ministry of Health",
+    publisherId: "https://health.example.org/ministry", participantId: "urn:dsp:ministry",
+  } });
+  for (const [field, value] of [["publisher", " "], ["publisherId", "has space"], ["participantId", "has space"], ["recordId", " "]]) {
+    rejects({ ...discovery, service: { ...service, [field]: value } });
   }
   rejects({ ...discovery, service: route });
   rejects({ ...xroad, service });

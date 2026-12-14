@@ -7,6 +7,8 @@ import { checkAccess, getPublicService, listOperations, listParticipants, listSe
 
 const digest = 'sha256:' + '1'.repeat(64);
 const spec = 'sha256:' + '2'.repeat(64);
+const contractUrl = 'https://health.example.org/openapi/birth.json';
+const dspProfile = 'https://w3id.org/dspace/2025/1';
 const operation = {
   operationId: 'lookupBirthRegistrations', method: 'POST', path: '/v1/collections/birth-registrations/lookup',
 };
@@ -44,25 +46,28 @@ async function fixture(t) {
     }).end(signals.body ?? JSON.stringify({ collections: visible ? [collection] : [] }));
   });
   const participant = {
-    originId: 'ministry', originUrl: 'https://health.example.org/catalog.json', participantId: 'urn:example:ministry',
-    publisher: 'Ministry', originContentDigest: digest, serviceCount: 1,
+    originId: 'ministry', originUrl: 'https://health.example.org/dcat.jsonld', sourceKind: 'dcat',
+    publisher: 'Ministry', publisherId: 'https://health.example.org/ministry',
+    originContentDigest: digest, serviceCount: 1, datasetCount: 1,
   };
   const pin = {
-    originId: participant.originId, originUrl: participant.originUrl, participantId: participant.participantId,
+    originId: participant.originId, originUrl: participant.originUrl,
+    publisher: participant.publisher, publisherId: participant.publisherId,
     originContentDigest: digest, recordId: 'urn:example:record:birth', serviceId: 'urn:example:birth',
     endpointUrl: provider + '/govstack/registries',
   };
-  const record = { ...pin, serviceKind: 'data-service', publisher: participant.publisher, title: 'Birth registry',
-    originFetchedAt: '2026-01-01T00:00:00Z' };
+  const record = { ...pin, serviceKind: 'data-service', title: 'Birth registry',
+    endpointDescription: contractUrl, conformsTo: [], originFetchedAt: '2026-01-01T00:00:00Z' };
   const listing = { recordId: pin.recordId, serviceId: pin.serviceId, originContentDigest: digest,
-    openapiDigest: spec, items: [{ ...operation }] };
+    contractUrl, openapiDigest: spec, items: [{ ...operation }] };
   const baseUrl = await listen((req, res) => {
     assert.ok(!req.headers.authorization && !req.headers.cookie);
     assert.equal(req.method, 'GET');
     const { pathname } = new URL(req.url, 'http://localhost');
     calls.push(pathname);
     const routes = {
-      '/v1/catalog': { items: [record] }, '/v1/participants': { items: [participant] },
+      '/v1/catalog': { items: signals.withdrawn ? [] : signals.catalogItems ?? [record] },
+      '/v1/participants': { items: signals.participants ?? [participant] },
       '/v1/operations': listing,
     };
     assert.ok(routes[pathname]);
@@ -72,7 +77,7 @@ async function fixture(t) {
   const browse = { mode: 'participants', baseUrl, development: true };
   const config = { ...browse, mode: 'consultation', token: 'synthetic-reader', service: pin, operation: approved };
   const run = async (configuration = config) => (await checkAccess()({ configuration, data: { url: 'ignored' } })).data;
-  return { config, browse, calls, signals, run, listing, record };
+  return { config, browse, calls, signals, run, listing, record, participant };
 }
 
 test('public participant groups and on-demand operations are independent of provider credentials', async t => {
@@ -80,6 +85,7 @@ test('public participant groups and on-demand operations are independent of prov
   const tree = await metadata(browse);
   assert.equal(tree.children[0].children[0].name, record.recordId);
   assert.equal(tree.children[0].name, record.originId);
+  assert.equal(tree.children[0].label, 'Ministry (ministry)');
   assert.equal(calls.length, 2);
   await assert.rejects(metadata({ ...browse, filters: { originId: 'unexpected' } }), /filters/);
   const filtered = await metadata({ ...browse, filters: { originId: record.originId } });
@@ -89,6 +95,7 @@ test('public participant groups and on-demand operations are independent of prov
   const detail = await listOperations({ recordId: record.recordId })({ configuration: browse });
   assert.deepEqual(detail.data.operations, [operation]);
   assert.equal(detail.data.openapiDigest, spec);
+  assert.equal(detail.data.contractUrl, contractUrl);
   assert.ok(!calls.includes('provider'));
   const before = calls.length;
   assert.deepEqual((await metadata(config)).children, []);
@@ -110,21 +117,135 @@ test('visibility belongs to this connection only, changes on revocation and neve
   assert.deepEqual(calls, Array(4).fill(['/v1/catalog', '/v1/operations', 'provider']).flat());
 });
 
-test('a stale selection or a changed provider never receives a credential', async t => {
-  const { calls, record, run, listing } = await fixture(t);
+test('a stale selection, publisher change, contract-only change, withdrawn record or DSP connector never receives a credential', async t => {
+  const { calls, record, run, listing, signals, config } = await fixture(t);
   for (const target of [record, listing, listing.items[0]]) {
-    const fields = target === record ? ['originId', 'participantId', 'originUrl', 'originContentDigest', 'endpointUrl', 'serviceId']
+    const fields = target === record
+      ? ['originId', 'publisher', 'publisherId', 'originUrl', 'originContentDigest', 'endpointUrl', 'serviceId']
       : target === listing ? ['openapiDigest', 'catalogRevision'] : ['method', 'path', 'operationId'];
     for (const field of fields) {
       const prior = target[field];
       target[field] = field === 'method' ? 'GET' : field.includes('Digest') || field === 'catalogRevision'
         ? 'sha256:' + '4'.repeat(64) : prior + '-changed';
-      assert.equal((await run()).status, 'unknown', field);
+      const result = await run();
+      assert.equal(result.status, 'unknown', field);
+      if (field === 'openapiDigest' || field === 'publisher' || field === 'publisherId') {
+        assert.equal(result.reason, 'stale', field);
+      }
       if (prior === undefined) delete target[field];
       else target[field] = prior;
     }
   }
+  // Removing or adding publisher claims forces explicit reapproval.
+  delete record.publisher;
+  assert.deepEqual(await run(), { status: 'unknown', reason: 'stale' });
+  record.publisher = 'Ministry';
+  record.participantId = 'urn:dsp:added';
+  assert.deepEqual(await run(), { status: 'unknown', reason: 'stale' });
+  delete record.participantId;
+  // Optional contractUrl pin detects contract URL changes.
+  assert.deepEqual(await run({ ...config, operation: { ...approved, contractUrl: 'https://other.example.org/openapi.json' } }),
+    { status: 'unknown', reason: 'stale' });
+  // Absent operationId is browsable via listOperations, never matched by consultation.
+  delete listing.items[0].operationId;
+  assert.deepEqual(await run(), { status: 'unknown', reason: 'stale' });
+  listing.items[0].operationId = operation.operationId;
+  // Withdrawn record stops before provider contact.
+  signals.withdrawn = true;
+  assert.deepEqual(await run(), { status: 'unknown', reason: 'directory' });
+  signals.withdrawn = false;
+  // DSP connector can never pass consultation approval.
+  signals.catalogItems = [{ ...record, serviceKind: 'dsp-connector', participantId: 'urn:dsp:ministry', conformsTo: [dspProfile] }];
+  assert.deepEqual(await run(), { status: 'unknown', reason: 'directory' });
+  delete signals.catalogItems;
   assert.ok(!calls.includes('provider'));
+});
+
+test('participant metadata renders readable labels when publisher or participantId are absent and keeps origins distinct', async t => {
+  const { browse, signals, participant, record } = await fixture(t);
+  const noPublisher = {
+    originId: 'independent', originUrl: 'https://ind.example.org/dcat.jsonld', sourceKind: 'dcat',
+    originContentDigest: digest, serviceCount: 0, datasetCount: 0,
+  };
+  const publisherIdOnly = {
+    originId: 'id-only', originUrl: 'https://id.example.org/dcat.jsonld', sourceKind: 'dcat',
+    publisherId: 'https://id.example.org/org', originContentDigest: digest, serviceCount: 0, datasetCount: 0,
+  };
+  const dspOrigin = {
+    originId: 'partner-dsp', originUrl: 'https://dsp.example.org/catalog.jsonld', sourceKind: 'dsp',
+    publisher: 'Partner', participantId: 'urn:dsp:partner', originContentDigest: digest, serviceCount: 1, datasetCount: 1,
+  };
+  const duplicatePublisher = { ...participant, originId: 'ministry-mirror', serviceCount: 0 };
+  signals.participants = [participant, duplicatePublisher, publisherIdOnly, noPublisher, dspOrigin];
+  signals.catalogItems = [record];
+  const tree = await metadata(browse);
+  assert.deepEqual(tree.children.map(node => [node.name, node.label]), [
+    ['ministry', 'Ministry (ministry)'],
+    ['ministry-mirror', 'Ministry (ministry-mirror)'],
+    ['id-only', 'https://id.example.org/org (id-only)'],
+    ['independent', 'independent'],
+    ['partner-dsp', 'Partner (urn:dsp:partner, partner-dsp)'],
+  ]);
+  assert.ok(tree.children.every(node => !node.label.includes('undefined')));
+
+  // A DCAT 3 portal catalog may publish a service with a distinct per-service
+  // dct:publisher claim (on another agency's behalf) or add one when the
+  // catalog omits dct:publisher.
+  const portalOrigin = {
+    originId: 'portal', originUrl: 'https://portal.example.org/catalog.jsonld', sourceKind: 'dcat',
+    publisher: 'National Portal', publisherId: 'https://portal.example.org/org',
+    originContentDigest: digest, serviceCount: 1, datasetCount: 0,
+  };
+  const agencyService = {
+    ...record,
+    recordId: 'urn:example:record:agency-birth',
+    originId: 'portal', originUrl: portalOrigin.originUrl,
+    publisher: 'Civil Agency', publisherId: 'https://civil.example.org/org',
+  };
+  const unattributedOrigin = {
+    originId: 'unattributed', originUrl: 'https://open.example.org/catalog.jsonld', sourceKind: 'dcat',
+    originContentDigest: digest, serviceCount: 1, datasetCount: 0,
+  };
+  const attributedService = {
+    ...record,
+    recordId: 'urn:example:record:attributed-birth',
+    originId: 'unattributed', originUrl: unattributedOrigin.originUrl,
+    publisher: 'Local Office', publisherId: 'https://local.example.org/org',
+  };
+  signals.participants = [portalOrigin, unattributedOrigin];
+  signals.catalogItems = [agencyService, attributedService];
+  const multiAgencyTree = await metadata(browse);
+  assert.equal(multiAgencyTree.children.length, 2);
+  assert.equal(multiAgencyTree.children[0].children[0].name, agencyService.recordId);
+  assert.equal(multiAgencyTree.children[1].children[0].name, attributedService.recordId);
+});
+
+test('native OpenSPP API is browsable as ordinary data-service and never accepted by consultation mode', async t => {
+  const { browse, signals, calls, config } = await fixture(t);
+  const opensppContract = 'https://openspp.example.org/openapi.json';
+  const opensppRecord = {
+    recordId: 'urn:example:record:openspp-native', serviceId: 'https://openspp.example.org/services/api-v2',
+    serviceKind: 'data-service', title: 'OpenSPP Native API v2',
+    originId: 'social-registry', originUrl: 'https://openspp.example.org/dcat.jsonld',
+    originContentDigest: digest, endpointUrl: 'https://openspp.example.org/api/v2/spp',
+    endpointDescription: opensppContract, conformsTo: [],
+  };
+  signals.catalogItems = [opensppRecord];
+  const listed = (await listServices()({ configuration: browse })).data;
+  assert.deepEqual(listed, [opensppRecord]);
+  const before = calls.length;
+  await assert.rejects(checkAccess()({ configuration: {
+    ...config,
+    service: {
+      recordId: opensppRecord.recordId, serviceId: opensppRecord.serviceId,
+      originId: opensppRecord.originId, originUrl: opensppRecord.originUrl,
+      originContentDigest: digest, endpointUrl: opensppRecord.endpointUrl,
+    },
+    operation: {
+      ...approved, path: '/api/v2/spp/Individual/{id}', method: 'GET',
+    },
+  } }));
+  assert.equal(calls.length, before);
 });
 
 test('unknown is distinct from a grant or denial, including when provider responses are unusable', async t => {

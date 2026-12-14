@@ -9,8 +9,7 @@
     "publisher": {
       "name": "Ministry of Health",
       "iri": "https://health.example.org/ministry"
-    },
-    "participantId": "https://health.example.org/ministry"
+    }
   },
   "datasets": [
     {

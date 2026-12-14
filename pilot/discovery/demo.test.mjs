@@ -22,3 +22,12 @@ test('real mixed catalog, Evidence SDK and OpenFn workflow agree with the local 
   assert.deepEqual(result.evidence, ['urn:example:service:evidence']);
   assert.equal(result.dcatServices, 4);
 });
+
+test('independent DCAT 3 JSON-LD runs without Registry Manifest', {
+  skip: !process.env.DISCOVERY_CATALOG_LIVE,
+}, async () => {
+  const result = await compare({ independent: true });
+  check(result);
+  assert.deepEqual(result.evidence, ['urn:example:service:evidence']);
+  assert.equal(result.dcatServices, 4);
+});

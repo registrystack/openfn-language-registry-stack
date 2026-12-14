@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { appendFile, cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -28,6 +28,18 @@ export async function runRegistry(tool, args) {
   const command = registryCommand(tool, args);
   const { stdout } = await promisify(execFile)(command.file, command.args, { env: command.env, timeout: 30000 });
   return stdout;
+}
+
+export async function renderDcat(metadataFile) {
+  return runRegistry('registry-manifest', ['render', metadataFile, '--artifact-format', 'dcat']);
+}
+
+export async function selectOpenApi(openapiFile, operationIds, endpointUrl) {
+  return runRegistry('registry-manifest', [
+    'select-openapi', openapiFile,
+    ...(endpointUrl ? ['--server', endpointUrl] : []),
+    ...operationIds.flatMap(id => ['--operation', id]),
+  ]);
 }
 
 async function listen(server) {
@@ -58,8 +70,9 @@ async function ready(url, child) {
   throw new Error('Discovery did not become ready');
 }
 
-export async function startPublication(manifest) {
-  const catalog = manifest === undefined ? undefined : Buffer.from(manifest);
+export async function startPublication(options = {}) {
+  const normalized = typeof options === 'string' || Buffer.isBuffer(options) ? { dcat: options } : options;
+  const { dcat, dsp, dspPath = '/dsp', extraOrigins = [] } = normalized;
   const evidence = await readFile(new URL('publication/evidence.jsonld', fixtures));
   const publications = new Map([
     ['/evidence.jsonld', {
@@ -67,8 +80,34 @@ export async function startPublication(manifest) {
       type: 'application/ld+json;profile="https://registrystack.org/discovery/profile/v1"',
     }],
   ]);
-  if (catalog) publications.set('/catalog.json', { bytes: catalog, type: 'application/json' });
+  if (dcat !== undefined) {
+    publications.set('/dcat.jsonld', { bytes: Buffer.from(dcat), type: 'application/ld+json' });
+  }
+  const dspBytes = dsp !== undefined ? Buffer.from(dsp) : undefined;
+  if (dspBytes !== undefined) {
+    const versionDoc = Buffer.from(JSON.stringify({
+      protocolVersions: [{ binding: 'HTTPS', path: dspPath, version: '2025-1' }],
+    }));
+    publications.set('/.well-known/dspace-version', { bytes: versionDoc, type: 'application/json' });
+  }
+  const extraPaths = new Map();
+  for (const origin of extraOrigins) {
+    const path = origin.path ?? '/' + origin.id + '.jsonld';
+    publications.set(path, {
+      bytes: Buffer.from(origin.bytes),
+      type: origin.contentType ?? 'application/ld+json',
+    });
+    extraPaths.set(origin.id, path);
+  }
+  const dspCatalogPath = dspPath.replace(/\/$/, '') + '/catalog/request';
   const origin = createServer((request, response) => {
+    if (dspBytes !== undefined && request.method === 'POST' && request.url === dspCatalogPath) {
+      response.writeHead(200, {
+        'content-type': 'application/json',
+        'content-length': dspBytes.length,
+      }).end(dspBytes);
+      return;
+    }
     const publication = publications.get(request.url);
     if (request.method !== 'GET' || !publication) {
       response.writeHead(404).end();
@@ -81,16 +120,70 @@ export async function startPublication(manifest) {
     }).end(bytes);
   });
   const base = 'http://' + await listen(origin);
+  const originUrls = Object.fromEntries([...extraPaths].map(([id, path]) => [id, base + path]));
   return {
     originUrl: base + '/evidence.jsonld',
-    manifestUrl: catalog ? base + '/catalog.json' : undefined,
+    dcatUrl: dcat !== undefined ? base + '/dcat.jsonld' : undefined,
+    dspUrl: dspBytes !== undefined ? base : undefined,
+    dspPath: dspBytes !== undefined ? dspPath : undefined,
+    originUrls,
     async close() {
       if (origin.listening) await promisify(origin.close.bind(origin))();
     },
   };
 }
 
-export async function startDiscovery({ manifest } = {}) {
+function originYamlEntry(id, { catalogUrl, profile, contracts = [], dsp }) {
+  const lines = [
+    `  ${id}:`,
+    `    catalogUrl: ${catalogUrl}`,
+    `    profile: ${profile}`,
+  ];
+  if (dsp) {
+    lines.push('    dsp:');
+    lines.push(`      path: ${dsp.path}`);
+    if (dsp.serviceId) lines.push(`      serviceId: ${dsp.serviceId}`);
+  }
+  if (contracts.length) {
+    lines.push('    contracts:');
+    for (const contract of contracts) {
+      lines.push(`      - url: ${contract.url}`);
+      lines.push(`        contractFile: ${contract.contractFile}`);
+    }
+  }
+  return lines.join('\n') + '\n';
+}
+
+async function materializeContracts(project, prefix, contracts = []) {
+  if (!contracts.length) return [];
+  const dir = join(project, 'contracts');
+  await mkdir(dir, { recursive: true });
+  const resolved = [];
+  for (let i = 0; i < contracts.length; i++) {
+    const { url, bytes, contractFile } = contracts[i];
+    const name = `${prefix}-${i}.json`;
+    const target = join(dir, name);
+    if (bytes !== undefined) {
+      await writeFile(target, Buffer.from(bytes));
+    } else if (contractFile !== undefined) {
+      await cp(contractFile, target);
+    } else {
+      throw new Error('Each contract entry needs bytes or contractFile');
+    }
+    resolved.push({ url, contractFile: `contracts/${name}` });
+  }
+  return resolved;
+}
+
+export async function startDiscovery({
+  dcat,
+  dcatOriginId = 'example-dcat',
+  contracts = [],
+  dsp,
+  dspOriginId = 'example-dsp',
+  origins: extraOrigins = [],
+  includeDefaultDcat = false,
+} = {}) {
   const scratch = await mkdtemp(resolve(process.env.DISCOVERY_SCRATCH || tmpdir(), 'discovery-'));
   const project = join(scratch, 'project');
   const runtime = join(project, 'runtime.yaml');
@@ -114,14 +207,42 @@ export async function startDiscovery({ manifest } = {}) {
   }
 
   try {
-    publication = await startPublication(manifest);
-    const { originUrl, manifestUrl } = publication;
+    const dcatBytes = dcat !== undefined ? dcat
+      : includeDefaultDcat ? await readFile(new URL('dcat-catalog.jsonld', fixtures)) : undefined;
+    publication = await startPublication({ dcat: dcatBytes, dsp, extraOrigins });
+    const { originUrl, dcatUrl, dspUrl, originUrls } = publication;
     await cp(new URL('project', fixtures), project, { recursive: true });
-    const origins = join(project, 'origins.yaml');
-    await replaceSetting(origins, 'http://127.0.0.1:38090/evidence.jsonld', originUrl);
-    if (manifestUrl) {
-      await appendFile(origins,
-        `  example-manifest:\n    catalogUrl: ${manifestUrl}\n    profile: registry-manifest-catalog/v1\n`);
+    const originsFile = join(project, 'origins.yaml');
+    if (includeDefaultDcat && dcat === undefined && dsp === undefined && !extraOrigins.length && !contracts.length) {
+      await replaceSetting(originsFile, 'http://127.0.0.1:38090/evidence.jsonld', originUrl);
+      await replaceSetting(originsFile, 'http://127.0.0.1:38090/dcat.jsonld', dcatUrl);
+    } else {
+      let yaml = [
+        'apiVersion: id.registrystack.org/formats/discovery/origins/v1',
+        'kind: DiscoveryOrigins',
+        'origins:',
+      ].join('\n') + '\n';
+      yaml += originYamlEntry('tutorial-evidence', { catalogUrl: originUrl, profile: 'registry-discovery-v1' });
+      if (dcatUrl) {
+        const dcatContracts = await materializeContracts(project, dcatOriginId, contracts);
+        yaml += originYamlEntry(dcatOriginId, { catalogUrl: dcatUrl, profile: 'dcat-jsonld', contracts: dcatContracts });
+      }
+      if (dspUrl) {
+        yaml += originYamlEntry(dspOriginId, {
+          catalogUrl: dspUrl,
+          profile: 'dsp-2025-1',
+          dsp: { path: publication.dspPath },
+        });
+      }
+      for (const extra of extraOrigins) {
+        const extraContracts = await materializeContracts(project, extra.id, extra.contracts);
+        yaml += originYamlEntry(extra.id, {
+          catalogUrl: originUrls[extra.id],
+          profile: extra.profile ?? 'dcat-jsonld',
+          contracts: extraContracts,
+        });
+      }
+      await writeFile(originsFile, yaml);
     }
     const reservation = createServer();
     const address = await listen(reservation);
@@ -142,7 +263,7 @@ export async function startDiscovery({ manifest } = {}) {
     exited = once(child, 'exit');
     const url = 'http://' + address;
     await ready(url, child);
-    return { url, originUrl, manifestUrl, packageRoot: output, close };
+    return { url, originUrl, dcatUrl, dspUrl, originUrls, packageRoot: output, close };
   } catch (error) {
     await close();
     throw error;

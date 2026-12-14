@@ -16,12 +16,15 @@
           "title": "Approved public data service",
           "type": "object",
           "additionalProperties": false,
-          "required": ["serviceId", "originId", "originUrl", "originContentDigest", "participantId", "endpointUrl", "path"],
+          "required": ["serviceId", "originId", "originUrl", "originContentDigest", "endpointUrl", "path"],
           "properties": {
+            "recordId": { "$ref": "#/definitions/identifier" },
             "serviceId": { "$ref": "#/definitions/identifier" },
             "originId": { "$ref": "#/definitions/identifier" },
             "originUrl": { "type": "string", "description": "Exact publication URL in the reviewed catalogue record." },
             "originContentDigest": { "$ref": "#/definitions/digest" },
+            "publisher": { "$ref": "#/definitions/text" },
+            "publisherId": { "$ref": "#/definitions/identifier" },
             "participantId": { "$ref": "#/definitions/identifier" },
             "endpointUrl": { "type": "string", "description": "Approved provider base URL." },
             "path": { "$ref": "#/definitions/path" }
@@ -99,13 +102,15 @@
           "title": "Reviewed Discovery record",
           "type": "object",
           "additionalProperties": false,
-          "required": ["recordId", "serviceId", "originId", "originUrl", "originContentDigest", "participantId", "endpointUrl"],
+          "required": ["recordId", "serviceId", "originId", "originUrl", "originContentDigest", "endpointUrl"],
           "properties": {
             "recordId": { "$ref": "#/definitions/identifier" },
             "serviceId": { "$ref": "#/definitions/identifier" },
             "originId": { "$ref": "#/definitions/identifier" },
             "originUrl": { "type": "string", "description": "Exact publication URL in the reviewed catalogue record." },
             "originContentDigest": { "$ref": "#/definitions/digest" },
+            "publisher": { "$ref": "#/definitions/text" },
+            "publisherId": { "$ref": "#/definitions/identifier" },
             "participantId": { "$ref": "#/definitions/identifier" },
             "endpointUrl": { "type": "string", "pattern": "^https?://[^/]+(?:/[^/]+)*/govstack/registries/?$" }
           }
@@ -116,6 +121,7 @@
           "additionalProperties": false,
           "required": ["openapiDigest", "operationId", "method", "path", "collectionId", "registry", "capability", "contract", "view"],
           "properties": {
+            "contractUrl": { "type": "string", "description": "Optional reviewed OpenAPI contract URL matching the directory listing." },
             "openapiDigest": { "$ref": "#/definitions/digest" },
             "operationId": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{0,127}$" },
             "method": { "enum": ["GET", "POST"] },
@@ -184,6 +190,12 @@
           "endpointUrl": { "$ref": "#/definitions/loopback" },
           "originUrl": { "anyOf": [{ "$ref": "#/definitions/https" }, { "$ref": "#/definitions/loopback" }] }
         }
+      },
+      "operation": {
+        "type": "object",
+        "properties": {
+          "contractUrl": { "anyOf": [{ "$ref": "#/definitions/https" }, { "$ref": "#/definitions/loopback" }] }
+        }
       }
     }
   },
@@ -195,6 +207,12 @@
         "properties": {
           "endpointUrl": { "$ref": "#/definitions/https" },
           "originUrl": { "$ref": "#/definitions/https" }
+        }
+      },
+      "operation": {
+        "type": "object",
+        "properties": {
+          "contractUrl": { "$ref": "#/definitions/https" }
         }
       }
     }
@@ -217,7 +235,8 @@
       "type": "string",
       "pattern": "^https?://(?:127\\.0\\.0\\.1|localhost|\\[::1\\])(?::[1-9][0-9]{0,4})?(?:/[^\\s?#\\\\]*)?$"
     },
-    "identifier": { "type": "string", "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f]+$" },
+    "text": { "type": "string", "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f]+$" },
+    "identifier": { "type": "string", "maxLength": 4096, "pattern": "^[^\\s\\u0000-\\u001f\\u007f]+$" },
     "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
     "adapterId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,127}$" },
     "namedInput": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,127}$" },

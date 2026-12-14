@@ -30,11 +30,22 @@ function operationId(capability, collectionId) {
   return capability + collectionId.split("-").map(part => part.charAt(0).toUpperCase() + part.slice(1)).join("");
 }
 
+function validContractUrl(value) {
+  if (typeof value !== "string" || Buffer.byteLength(value) > 2048 || /[\s\p{Cc}?#\\]/u.test(value)) return false;
+  if (!/^https?:\/\/[^/]/.test(value) || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return !url.username && !url.password && url.port !== "0";
+}
+
 function validPin(pin) {
   if (!identifier(pin?.capability) || !Object.hasOwn(reads, pin.capability)) return false;
   const read = reads[pin.capability];
   const keys = ["openapiDigest", "operationId", "method", "path", "collectionId", "registry", "capability", "contract", "view"];
   if (read.input) keys.push(read.input);
+  if (Object.hasOwn(pin, "contractUrl")) {
+    keys.push("contractUrl");
+    if (!validContractUrl(pin.contractUrl)) return false;
+  }
   return fields(pin, keys) && typeof pin.openapiDigest === "string" && /^sha256:[0-9a-f]{64}$/.test(pin.openapiDigest) &&
     identifier(pin.collectionId) && identifier(pin.view) && validUri(pin.registry) && validUri(pin.contract, true) &&
     pin.operationId === operationId(pin.capability, pin.collectionId) && pin.operationId.length <= 128 &&

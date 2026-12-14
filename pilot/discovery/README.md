@@ -27,16 +27,15 @@ ports and close on exit. No Docker stack or sibling checkout is required.
 ## Use real Registry Discovery
 
 The mixed catalogue needs a Registry Stack build that supports
-`registry-manifest-catalog/v1` in `origins.yaml`, `/v1/catalog` and
-`/v1/catalog.jsonld`. The full checks also require `/v1/participants`,
-`/v1/operations` and Manifest's OpenAPI selection flags. Registry Stack
-0.59.0 supports the separate Evidence
-and Manifest checks only. To use that release, run
+`profile: dcat-jsonld` (with optional `contracts`) and `profile: dsp-2025-1`
+in `origins.yaml`, plus `/v1/catalog`, `/v1/catalog.jsonld`, `/v1/participants`
+and `/v1/operations`. Registry Stack 0.59.0 supports the separate Evidence and
+Manifest checks only. To use that release, run
 `DISCOVERY_LIVE=1 npm run check:discovery` with its `rstack` on PATH.
 
 For the mixed test, use matching binaries from a build of Registry Stack
-with the catalogue feature. In that repository, after following its build
-prerequisites, run the following command.
+with the DCAT 3 and OpenAPI catalogue feature. In that repository, after
+following its build prerequisites, run the following command.
 
 ```sh
 cargo build --locked -p registry-discovery -p registry-discoveryctl -p registry-manifest-cli
@@ -51,10 +50,16 @@ packaged build with its own runtime library needs no such setting.
 ```sh
 export DISCOVERY_BIN_DIR=/absolute/path/to/target/debug
 npm run demo:discovery -- --live
+# Or run from the standalone DCAT 3 JSON-LD fixture without Registry Manifest:
+npm run demo:discovery -- --live --independent
 ```
 
-Manifest renders the [ministry publication](fixtures/services.json) with the
-local region service address. Discovery packages it alongside a separate
+By default `--live` renders the [ministry publication](fixtures/services.json)
+as standard DCAT 3 JSON-LD with `registry-manifest render --artifact-format dcat`,
+while `--independent` packages the standalone
+[DCAT 3 catalog](fixtures/dcat-catalog.jsonld) and
+[OpenAPI contract](fixtures/status.openapi.json) directly without running
+`registry-manifest`. Discovery packages it alongside a separate
 [Evidence publication](fixtures/publication/README.md). OpenFn lists the
 mixed catalogue, checks the selected service against the independently
 prepared publication, and calls the local provider. The native client resolves
@@ -86,16 +91,22 @@ its browser UI.
 
 ### Check caller visibility without sending records
 
-The [operations test](operations.test.mjs) adds OpenSPP to a temporary copy
-of the ministry publication. It selects `lookupIndividuals` for OpenSPP,
-`lookupBirthRegistrations` for OpenCRVS and `searchPeopleSummary` for DHIS2.
-Manifest publishes the selections and OpenFn reads them back via Discovery.
-The test uses small contracts by default. Set `ADAPTER_EXAMPLES_DIR` below
-to use all three generated Adapter OpenAPI files from Registry Stack,
-including `openspp-consultation/generated/openapi.json`. With this setting a
-second test renders the standalone `openspp-consultation/manifest.json`. It
-checks the Social Registry Office's service and publication digest and verifies
-that only Lookup appears, although the Adapter also supports Retrieve.
+The [operations test](operations.test.mjs) runs offline end-to-end OpenFn
+checks for independent DCAT 3 services without `participantId` or
+`description`, absent `operationId` browsing versus named selection refusal,
+publisher claim changes, contract-only digest changes, multi-origin ambiguity,
+DSP connector separation and native OpenSPP APIs (`/api/v2/spp`).
+
+With `DISCOVERY_CATALOG_LIVE=1`, it also exercises live Discovery binaries from
+both the standalone [DCAT 3 catalog](fixtures/dcat-catalog.jsonld) (without
+`registry-manifest`) and Manifest-rendered DCAT 3 JSON-LD paired with
+`registry-manifest select-openapi` for OpenSPP (`lookupIndividuals`), OpenCRVS
+(`lookupBirthRegistrations`) and DHIS2 (`searchPeopleSummary`). Set
+`ADAPTER_EXAMPLES_DIR` below to use all three generated Adapter OpenAPI files
+from Registry Stack, including `openspp-consultation/generated/openapi.json`.
+With this setting a second live test renders the standalone
+`openspp-consultation/manifest.json` as DCAT 3 and checks that only Lookup
+appears, although the Adapter also supports Retrieve.
 
 Three local HTTP fixtures simulate the Adapter's caller-visible listing.
 No OpenSPP or Odoo instance is needed. The test changes callers and removes
@@ -129,40 +140,47 @@ assertion. Neither check needs credentials from a live institution.
 
 ## Publish another service
 
-1. Adapt [services.json](fixtures/services.json) with the publisher, participant,
-   dataset and public service IRI. Describe an actual API you operate. Leave
-   credentials, identifiers of individuals and records out of the document.
-2. Validate with `rstack manifest validate services.json --deny-warnings` and
-   render with `rstack manifest render services.json --artifact-format catalog > catalog.json`.
-   Publish those reviewed bytes as public JSON over HTTPS.
-   To list selected operations, use the catalogue-capable Manifest CLI with
-   the reviewed local JSON document. For example, with the example inputs
-   and the build settings above, run the following command.
+You can publish either a hand-authored W3C DCAT 3 JSON-LD catalog (see
+[dcat-catalog.jsonld](fixtures/dcat-catalog.jsonld)) or render one from
+Registry Manifest:
+
+1. Author a DCAT 3 JSON-LD `dcat:Catalog` directly, or adapt
+   [services.json](fixtures/services.json) with the publisher, dataset and
+   public service IRI. Describe an actual API you operate. Leave credentials,
+   identifiers of individuals and records out of the document. Standard DCAT 3
+   services need no `participantId`.
+2. If authoring with Registry Manifest, validate with
+   `rstack manifest validate services.json --deny-warnings` and render standard
+   DCAT 3 JSON-LD with
+   `rstack manifest render services.json --artifact-format dcat > dcat.jsonld`.
+   Publish those reviewed bytes as public `application/ld+json` over HTTPS.
+   To publish a narrowed OpenAPI contract containing only selected operations,
+   run `select-openapi` on the reviewed local OpenAPI document:
 
    ```sh
-   "$DISCOVERY_BIN_DIR/registry-manifest" render pilot/discovery/fixtures/services.json \
-     --artifact-format catalog \
-     --openapi "opencrvs=$ADAPTER_EXAMPLES_DIR/opencrvs-consultation/generated/openapi.json" \
-     --operation opencrvs=lookupBirthRegistrations \
-     --openapi "dhis2=$ADAPTER_EXAMPLES_DIR/dhis2-consultation/generated/openapi.json" \
-     --operation dhis2=searchPeopleSummary
+   "$DISCOVERY_BIN_DIR/registry-manifest" select-openapi \
+     "$ADAPTER_EXAMPLES_DIR/opencrvs-consultation/generated/openapi.json" \
+     --operation lookupBirthRegistrations > contracts/opencrvs.json
    ```
 
-   Check the service ID, method, relative path, summary and SHA-256 for
-   each selection. Only the selected operations become public. The digest
-   covers the whole file, including unselected operations and whitespace.
-3. Add the approved source under `origins` in the Discovery project, then
-   rebuild and deploy the directory package following its operator guide.
+   Check the method, relative path, operation ID, summary and SHA-256 of the
+   reviewed OpenAPI file. The digest covers the whole contract file.
+3. Add the approved origin and any reviewed local OpenAPI contracts under
+   `origins` in the Discovery project, then rebuild and deploy the directory
+   package following its operator guide.
 
    ```yaml
    ministry:
-     catalogUrl: https://health.example.org/catalog.json
-     profile: registry-manifest-catalog/v1
+     catalogUrl: https://health.example.org/dcat.jsonld
+     profile: dcat-jsonld
+     contracts:
+       - url: https://opencrvs.example.org/openapi.json
+         contractFile: contracts/opencrvs.json
    ```
 
 4. Browse with `listServices();` before configuring a call. Review the source,
-   participant, published digest, endpoint and operation with the service
-   owner. Listing a service grants no rights to invoke it.
+   publisher claim, published digest, contract digest, endpoint and operation
+   with the service owner. Listing a service grants no rights to invoke it.
 
 ## Preview X-Road registration
 

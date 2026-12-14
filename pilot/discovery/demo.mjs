@@ -10,6 +10,11 @@ export async function compare(options = {}) {
   try {
     const records = await runWorkflow(lab.discovery, 'listServices');
     const services = records.filter(s => s.serviceKind === 'data-service');
+    const regionsRecord = services.find(s => s.serviceId === lab.discovery.service.serviceId);
+    assert.ok(regionsRecord && regionsRecord.participantId === undefined);
+    const regionsOps = await runWorkflow(lab.discovery, 'listOperations', regionsRecord.recordId);
+    assert.ok(regionsOps.operations.some(op => op.operationId === 'listRegions' && op.method === 'GET' && op.path === '/v1/regions'));
+    assert.ok(regionsOps.operations.some(op => op.operationId === undefined && op.method === 'GET' && op.path === '/v1/status'));
     const editor = await metadata(lab.discovery);
     for (const row of services) {
       assert.ok(editor.children.some(node => node.name === row.recordId && node.label.includes(row.title)));
@@ -34,20 +39,34 @@ export async function compare(options = {}) {
         { redirect: 'error', signal: AbortSignal.timeout(5000) });
       assert.equal(response.status, 200);
       const catalog = await response.json();
-      const entries = catalog['dcat:service'];
-      assert.deepEqual(entries.map(s => s['dct:identifier']).sort(), records.map(s => s.serviceId).sort());
-      const descriptions = catalog['dcat:record'];
+      assert.equal(JSON.stringify(catalog).includes('odrl:'), false);
+      const graphNodes = catalog['@graph'];
+      assert.ok(Array.isArray(graphNodes));
+      const rootCatalog = graphNodes.find(node => node['@type'] === 'dcat:Catalog');
+      assert.ok(rootCatalog);
+      const descriptions = rootCatalog['dcat:record'];
       assert.equal(descriptions.length, records.length);
+      const namedGraphs = new Map(
+        graphNodes
+          .filter(node => Array.isArray(node['@graph']) && typeof node['@id'] === 'string')
+          .map(node => [node['@id'], node['@graph']]),
+      );
+      const exportedServiceIds = [];
       for (const row of records) {
         const entry = descriptions.find(d => d['dct:identifier'] === row.recordId);
+        assert.ok(entry);
         const source = entry['dct:source'];
         assert.equal(source['@id'], row.originUrl);
         assert.equal(source['spdx:checksum']['spdx:checksumValue']['@value'], row.originContentDigest.slice(7));
-        const topic = entries.find(s => s['@id'] === entry['foaf:primaryTopic']['@id']);
-        assert.equal(topic['dct:identifier'], row.serviceId);
+        const claimNodes = namedGraphs.get(entry['@id']) ?? [];
+        const topic = claimNodes.find(s => s['@id'] === entry['foaf:primaryTopic']['@id']);
+        assert.ok(topic);
+        exportedServiceIds.push(topic['@id']);
+        assert.equal(topic['@id'], row.serviceId);
         assert.equal(topic['dcat:endpointURL']?.['@id'], row.endpointUrl);
       }
-      result.dcatServices = entries.length;
+      assert.deepEqual(exportedServiceIds.sort(), records.map(s => s.serviceId).sort());
+      result.dcatServices = exportedServiceIds.length;
     }
     return result;
   } finally {
@@ -56,6 +75,6 @@ export async function compare(options = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { values } = parseArgs({ options: { live: { type: 'boolean' } } });
-  console.log(JSON.stringify(await compare({ fixtures: !values.live }), null, 2));
+  const { values } = parseArgs({ options: { live: { type: 'boolean' }, independent: { type: 'boolean' } } });
+  console.log(JSON.stringify(await compare({ fixtures: !values.live, independent: Boolean(values.independent) }), null, 2));
 }

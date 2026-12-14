@@ -3,13 +3,15 @@
 **Beta:** intended for supervised, self-hosted pilots. APIs and deployment
 configuration may change before 1.0.
 
-Use the [Discovery adaptor](packages/registry-discovery) to browse Registry
-Discovery participants, services and operations. Check which Consultation
-operations or Evidence definitions a configured caller can see. Experimental
-X-Road REST discovery and offline Connector drafts are also available.
+Use the [Discovery adaptor](packages/registry-discovery) to browse standard
+DCAT 3 JSON-LD and DSP 2025-1 origins, services and OpenAPI operations in
+Registry Discovery. Check which Consultation operations or Evidence definitions
+a configured caller can see. Experimental X-Road REST discovery and offline
+Connector drafts are also available.
 [Try one OpenFn job with both directories](pilot/discovery/README.md) using
-public region codes, synthetic OpenCRVS and DHIS2 descriptions and a local
-X-Road simulator. This standalone example leaves the container pilot unchanged.
+public region codes, standalone DCAT 3 descriptions for OpenCRVS, DHIS2 and
+OpenSPP, and a local X-Road simulator. This standalone example leaves the
+container pilot unchanged.
 
 The BREG, Evidence and Casework adaptors target the published
 `@registrystack/client@0.45.0`. Use matching 0.45 runtimes and tools for new

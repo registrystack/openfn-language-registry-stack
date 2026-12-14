@@ -29,28 +29,41 @@ test('the standalone publication preserves the official v0.59.0 bytes', async ()
     'be388f8ed28a9baaaa7a10e59f169047da3a652bfe9c480874803f2ab84cb565');
 });
 
-test('the optional Manifest is served separately and unchanged', options, async t => {
-  const catalog = Buffer.from('{"schema_version":"registry-manifest-catalog/v1"}\n');
-  const { originUrl, manifestUrl, close } = await startPublication(catalog);
+test('optional DCAT 3 and DSP 2025-1 catalogs are served on their standard wire routes unchanged', async t => {
+  const dcat = Buffer.from('{"@type":"dcat:Catalog"}\n');
+  const dsp = Buffer.from('{"@type":"Catalog","participantId":"urn:dsp:partner"}\n');
+  const expectedDcat = Buffer.from(dcat);
+  const expectedDsp = Buffer.from(dsp);
+  const { originUrl, dcatUrl, dspUrl, dspPath, close } = await startPublication({ dcat, dsp });
   t.after(close);
-  const expected = Buffer.from(catalog);
-  catalog.fill(0);
-  assert.equal(manifestUrl, new URL('/catalog.json', originUrl).href);
-  const response = await fetch(manifestUrl);
-  assert.equal(response.headers.get('content-type'), 'application/json');
-  assert.deepEqual(Buffer.from(await response.arrayBuffer()), expected);
+  dcat.fill(0);
+  dsp.fill(0);
+  assert.equal(dcatUrl, new URL('/dcat.jsonld', originUrl).href);
+  assert.equal(dspUrl, new URL('/', originUrl).origin);
+  assert.equal(dspPath, '/dsp');
+  const dcatResponse = await fetch(dcatUrl);
+  assert.equal(dcatResponse.headers.get('content-type'), 'application/ld+json');
+  assert.deepEqual(Buffer.from(await dcatResponse.arrayBuffer()), expectedDcat);
+  const versionResponse = await fetch(dspUrl + '/.well-known/dspace-version');
+  assert.equal(versionResponse.headers.get('content-type'), 'application/json');
+  assert.deepEqual(await versionResponse.json(), {
+    protocolVersions: [{ binding: 'HTTPS', path: '/dsp', version: '2025-1' }],
+  });
+  const dspResponse = await fetch(dspUrl + '/dsp/catalog/request', { method: 'POST' });
+  assert.equal(dspResponse.headers.get('content-type'), 'application/json');
+  assert.deepEqual(Buffer.from(await dspResponse.arrayBuffer()), expectedDsp);
   const evidence = await fetch(originUrl);
   assert.equal(evidence.headers.get('content-type'),
     'application/ld+json;profile="https://registrystack.org/discovery/profile/v1"');
   assert.deepEqual(Buffer.from(await evidence.arrayBuffer()), await readFile(publication));
-  assert.equal((await fetch(manifestUrl, { method: 'POST' })).status, 404);
+  assert.equal((await fetch(dcatUrl, { method: 'POST' })).status, 404);
 });
 
 test('real Discovery indexes the exact tutorial publication and resolves adult status', options, async t => {
   const { url, originUrl, close } = await startDiscovery();
   t.after(close);
   const bytes = await readFile(publication);
-  assert.equal((await fetch(new URL('/catalog.json', originUrl))).status, 404);
+  assert.equal((await fetch(new URL('/dcat.jsonld', originUrl))).status, 404);
   assert.deepEqual(Buffer.from(await (await fetch(originUrl)).arrayBuffer()), bytes);
   const resolution = await fetch(url + '/v1/evidence-types/resolve', {
     method: 'POST',

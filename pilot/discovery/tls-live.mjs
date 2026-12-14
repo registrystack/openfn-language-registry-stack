@@ -12,9 +12,10 @@ import { runWorkflow } from './workflow.mjs';
 
 const originContentDigest = 'sha256:' + '1'.repeat(64);
 const openapiDigest = 'sha256:' + '2'.repeat(64);
+const contractUrl = 'https://civil.example.org/v1/openapi.json';
 const service = {
-  originId: 'civil', originUrl: 'https://civil.example.org/catalog.json', originContentDigest,
-  participantId: 'urn:example:civil', recordId: 'urn:example:record:birth', serviceId: 'urn:example:birth',
+  originId: 'civil', originUrl: 'https://civil.example.org/dcat.jsonld', originContentDigest,
+  publisher: 'Civil', recordId: 'urn:example:record:birth', serviceId: 'urn:example:birth',
 };
 const collection = { collectionId: 'births', registry: 'urn:example:registry:civil' };
 const route = { operationId: 'listBirths', method: 'GET', path: '/v1/collections/births/records' };
@@ -65,12 +66,15 @@ async function smoke(t) {
     calls.push(pathname);
     const catalogRevision = originContentDigest;
     if (pathname === '/v1/catalog') {
-      const record = { ...service, endpointUrl, serviceKind: 'data-service', publisher: 'Civil', title: 'Births' };
+      const record = {
+        ...service, endpointUrl, endpointDescription: contractUrl,
+        serviceKind: 'data-service', title: 'Births', conformsTo: [],
+      };
       return { catalogRevision, items: [record] };
     }
     assert.ok(pathname === '/v1/operations');
     return { catalogRevision, recordId: service.recordId, serviceId: service.serviceId,
-      originContentDigest, openapiDigest, items: [route] };
+      originContentDigest, contractUrl, openapiDigest, items: [route] };
   });
 
   // The parent must reject the self-signed directory before any HTTP traffic.

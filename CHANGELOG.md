@@ -32,6 +32,35 @@
 
 ### Changed
 
+- **Breaking (Discovery adaptor):** Align `@openfn/language-registry-discovery`
+  and `pilot/discovery` with standard W3C DCAT 3 JSON-LD (`profile: dcat-jsonld`
+  with local OpenAPI `contracts`) and DSP 2025-1 (`profile: dsp-2025-1`) instead
+  of the pilot `registry-manifest-catalog/v1` origin format.
+  - `participantId` is no longer required on `discovery` or `consultation`
+    service approvals, `DataServiceRecord` entries or `ParticipantRecord`
+    entries. Ordinary DCAT 3 services carry optional `publisher`, `publisherId`,
+    `description` and `servesDatasets` instead, and `participantId` is reserved
+    for explicit DSP 2025-1 identities. Filtering by `participantId` never
+    matches records where `participantId` is absent.
+  - `discovery` and `consultation` approvals now pin exact equality (including
+    absence) on `publisher`, `publisherId` and `participantId`, so adding,
+    removing or changing a publisher claim invalidates approval and requires
+    explicit review. `discovery` also accepts optional `recordId`, and
+    `consultation` accepts optional `operation.contractUrl`.
+  - `/v1/participants` records require `sourceKind` (`"dcat"` or `"dsp"`),
+    accept optional `datasetCount`, and keep distinct origins with identical
+    publisher claims separate in `listParticipants` and `metadata`.
+  - `/v1/operations` requires `contractUrl` whenever `openapiDigest` is present,
+    and allows omitted `operationId` when browsing via `listOperations`. Named
+    selection (`checkAccess` in `consultation` mode and `namedOperation`)
+    refuses operations without an explicit `operationId` without inventing one.
+  - DSP 2025-1 connectors (`serviceKind: "dsp-connector"`, `conformsTo`
+    including `"https://w3id.org/dspace/2025/1"`) are visible and
+    distinguishable in catalog browse results and explicitly refused for
+    ordinary API selection (`getPublicService`, `listOperations`, `checkAccess`).
+  - Native REST APIs (such as OpenSPP's `/api/v2/spp` routes) browse cleanly as
+    ordinary `data-service` entries and are never accepted by Registry Adapter
+    Consultation mode.
 - Workspace checks require Node 24.11 or later to match the native clients.
   Deploy the Registry Discovery catalogue feature before enabling mixed
   discovery. X-Road REST support is experimental and tested with local HTTP

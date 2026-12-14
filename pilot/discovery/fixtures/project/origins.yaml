@@ -4,3 +4,9 @@ origins:
   tutorial-evidence:
     catalogUrl: http://127.0.0.1:38090/evidence.jsonld
     profile: registry-discovery-v1
+  example-dcat:
+    catalogUrl: http://127.0.0.1:38090/dcat.jsonld
+    profile: dcat-jsonld
+    contracts:
+      - url: https://regions.example.org/openapi.json
+        contractFile: contracts/status.openapi.json

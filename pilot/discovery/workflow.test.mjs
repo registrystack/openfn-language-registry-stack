@@ -35,10 +35,11 @@ test('one OpenFn job reads regions through either directory and rechecks permiss
   const baseUrl = 'http://127.0.0.1:' + server.address().port;
   const pin = {
     originId: 'ministry', serviceId: 'https://health.example.org/services/regions',
-    participantId: 'https://health.example.org/ministry', originUrl: 'https://health.example.org/catalog.json',
+    publisher: 'Health', publisherId: 'https://health.example.org/ministry',
+    originUrl: 'https://health.example.org/dcat.jsonld',
     originContentDigest: digest, endpointUrl: baseUrl,
   };
-  const record = { ...pin, recordId: 'urn:example:regions', title: 'Regions', publisher: 'Health', serviceKind: 'data-service' };
+  const record = { ...pin, recordId: 'urn:example:regions', title: 'Regions', serviceKind: 'data-service', conformsTo: [] };
   const discovery = { mode: 'discovery', development: true, baseUrl, service: { ...pin, path: endpoint.path } };
   const xroad = { mode: 'xroad', development: true, baseUrl, clientId, subsystem,
     service: { serviceCode: 'regions', path: endpoint.path } };
@@ -60,19 +61,23 @@ test('one OpenFn job reads regions through either directory and rechecks permiss
   ]);
 });
 
-test('a record selected in an OpenFn job fetches the operations for that record only', async t => {
+test('a record selected in an OpenFn job fetches the operations for that record only, including unnamed operations', async t => {
   const revision = 'sha256:' + '2'.repeat(64);
+  const openapiDigest = 'sha256:' + '3'.repeat(64);
+  const contractUrl = 'https://example.org/openapi.json';
   const record = {
     recordId: 'urn:example:record:regions', serviceId: 'urn:example:regions', serviceKind: 'data-service',
-    participantId: 'urn:example:health', publisher: 'Health', originId: 'example', title: 'Regions',
-    originUrl: 'https://example.org/catalog.json', originContentDigest: revision,
+    originId: 'example', title: 'Regions', endpointUrl: 'https://example.org',
+    endpointDescription: contractUrl, conformsTo: [],
+    originUrl: 'https://example.org/dcat.jsonld', originContentDigest: revision,
   };
+  const unnamed = { method: 'GET', path: '/v1/status', summary: 'Public status' };
   const calls = [];
   const server = createServer((req, res) => {
     calls.push(req.url);
     const { recordId, serviceId, originContentDigest } = record;
     const body = req.url.startsWith('/v1/catalog?') ? { items: [record] }
-      : { items: [], recordId, serviceId, originContentDigest };
+      : { items: [unnamed], recordId, serviceId, originContentDigest, contractUrl, openapiDigest };
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ catalogRevision: revision, ...body }));
   });
   server.listen(0, '127.0.0.1');
@@ -80,7 +85,9 @@ test('a record selected in an OpenFn job fetches the operations for that record 
   t.after(() => server.close());
   const config = { mode: 'discovery', baseUrl: 'http://127.0.0.1:' + server.address().port, development: true };
   const result = await runWorkflow(config, 'listOperations', record.recordId);
-  assert.deepEqual(result.operations, []);
+  assert.deepEqual(result.operations, [unnamed]);
+  assert.equal(result.contractUrl, contractUrl);
+  assert.equal(result.openapiDigest, openapiDigest);
   assert.equal(result.record.recordId, record.recordId);
   assert.deepEqual(calls, ['catalog', 'operations'].map(name => '/v1/' + name + '?recordId=' + encodeURIComponent(record.recordId)));
 });

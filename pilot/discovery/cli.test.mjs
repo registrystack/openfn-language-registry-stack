@@ -42,10 +42,10 @@ test('OpenFn CLI populates the metadata explorer from the configured directory w
       const tree = await generate({ mode, baseUrl: lab.discovery.baseUrl, token: 'synthetic-private-canary' });
       assert.deepEqual(tree, []);
     }
+    const [ministry] = await generate({ mode: 'participants', baseUrl: lab.discovery.baseUrl, development: true });
+    assert.equal(ministry.name, 'example-dcat');
+    assert.equal(ministry.children.length, 3);
     if (!fixtures) {
-      const [ministry] = await generate({ mode: 'participants', baseUrl: lab.discovery.baseUrl, development: true });
-      assert.equal(ministry.name, 'example-manifest');
-      assert.equal(ministry.children.length, 3);
       const [provider] = await generate(lab.evidence);
       assert.equal(provider.children[0].name, 'urn:example:evidence-type:adult-status');
     }

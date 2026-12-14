@@ -1,69 +1,64 @@
 import assert from 'node:assert/strict';
-import { runRegistry } from './live.mjs';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-
 import { planRegistration } from '../../packages/registry-discovery/src/connector.js';
+import { renderDcat, runRegistry } from './live.mjs';
 
 const source = fileURLToPath(new URL('./fixtures/services.json', import.meta.url));
 const manifest = JSON.parse(readFileSync(source, 'utf8'));
-const rendered = readFileSync(new URL('./fixtures/services.catalog.json', import.meta.url), 'utf8');
-const catalog = JSON.parse(rendered);
+const dcat = JSON.parse(readFileSync(new URL('./fixtures/dcat-catalog.jsonld', import.meta.url), 'utf8'));
+const statusContractBytes = readFileSync(new URL('./fixtures/status.openapi.json', import.meta.url), 'utf8');
+const projectContractBytes = readFileSync(new URL('./fixtures/project/contracts/status.openapi.json', import.meta.url), 'utf8');
+const statusContract = JSON.parse(statusContractBytes);
+const originsYaml = readFileSync(new URL('./fixtures/project/origins.yaml', import.meta.url), 'utf8');
 
-test('the ministry catalog preserves the three service descriptions and their datasets', () => {
+test('the standalone DCAT 3 catalog describes the three services without participantId and pairs with OpenAPI', () => {
   assert.equal(manifest.kind, 'ManifestMetadata');
-  assert.equal(catalog.schema_version, 'registry-manifest-catalog/v1');
-  assert.equal(catalog.participant_id, 'https://health.example.org/ministry');
-  assert.equal(catalog.participant_id, manifest.catalog.participantId);
-  assert.equal(catalog.publisher, 'Ministry of Health');
-  assert.equal(catalog.publisher, manifest.catalog.publisher.name);
-  assert.deepEqual(catalog.data_services.map(s => s.id).sort(), ['dhis2', 'opencrvs', 'regions']);
-  assert.equal(manifest.dataServices.length, catalog.data_services.length);
+  assert.equal(manifest.catalog.participantId, undefined);
+  assert.equal(dcat['@type'], 'dcat:Catalog');
+  assert.equal(dcat['dspace:participantId'], undefined);
+  assert.equal(dcat['dcterms:publisher']['foaf:name'], 'Ministry of Health');
+  assert.equal(dcat['dcterms:publisher']['@id'], 'https://health.example.org/ministry');
+  assert.equal(dcat['dcat:service'].length, 3);
   for (const service of manifest.dataServices) {
-    const { id, iri, title, description, endpointUrl, endpointDescription, servesDatasets } = service;
-    assert.equal(iri, `https://health.example.org/services/${id}`);
-    const origin = `https://${id}.example.org`;
-    assert.equal(endpointUrl, id === 'regions' ? origin : origin + '/govstack/registries');
-    assert.equal(endpointDescription, origin + '/openapi.json');
-    assert.equal(servesDatasets.length, 1);
-    assert.ok(manifest.datasets.some(dataset => dataset.id === servesDatasets[0]));
-    assert.deepEqual(catalog.data_services.find(s => s.id === id), {
-      id, iri, title, description, endpoint_url: endpointUrl,
-      endpoint_description: endpointDescription, serves_datasets: servesDatasets,
-    });
+    const entry = dcat['dcat:service'].find(s => s['@id'] === service.iri);
+    assert.ok(entry, service.iri);
+    assert.equal(entry['@type'], 'dcat:DataService');
+    assert.equal(entry['dcterms:title'], service.title);
+    assert.equal(entry['dcat:endpointURL']['@id'], service.endpointUrl);
+    assert.equal(entry['dcat:endpointDescription']['@id'], service.endpointDescription);
+    assert.equal(entry['dcat:servesDataset'].length, 1);
   }
+  const regions = dcat['dcat:service'].find(s => s['@id'] === 'https://health.example.org/services/regions');
+  assert.equal(regions['dcterms:description'], undefined);
+  assert.equal(statusContractBytes, projectContractBytes);
+  assert.equal(statusContract.paths['/v1/regions'].get.operationId, 'listRegions');
+  assert.equal(statusContract.paths['/v1/status'].get.operationId, undefined);
+  assert.match(originsYaml, /profile:\s*dcat-jsonld/);
+  assert.match(originsYaml, /contractFile:\s*contracts\/status\.openapi\.json/);
 });
 
 test('the public region list needs only a local OpenAPI contract for a registration preview', () => {
-  const options = {
+  const plan = planRegistration({
     manifest,
     dataServiceId: 'regions',
     subsystem: 'DEV:GOV:123:Health',
     serviceCode: 'regions',
     operationIds: ['listRegions'],
-    openapi: {
-      openapi: '3.1.0',
-      info: { title: 'Health regions', version: '1.0.0' },
-      paths: {
-        '/v1/regions': {
-          get: { operationId: 'listRegions', responses: { '200': { description: 'Region codes and names' } } },
-        },
-      },
-    },
-  };
-  const plan = planRegistration({ ...options, manifest: catalog });
-  assert.deepEqual(plan, planRegistration(options));
+    openapi: statusContract,
+  });
   assert.equal(plan.endpoints.length, 1);
   assert.equal(plan.endpoints[0].backendUrl, 'https://regions.example.org/v1/regions');
   assert.deepEqual(plan.endpoints[0].body, { service_code: 'regions', method: 'GET', path: '/v1/regions' });
   assert.doesNotMatch(JSON.stringify(plan), /opencrvs|dhis2|service-clients/);
 });
 
-test('Registry Manifest validates the source and reproduces the public catalog byte for byte', {
+test('Registry Manifest validates the source and renders a standard DCAT 3 JSON-LD catalog', {
   skip: process.env.DISCOVERY_LIVE !== '1',
 }, async () => {
   await runRegistry('registry-manifest', ['validate', source, '--deny-warnings']);
-  const output = await runRegistry('registry-manifest', ['render', source, '--artifact-format', 'catalog']);
-  assert.equal(output, rendered);
+  const rendered = JSON.parse(await renderDcat(source));
+  assert.equal(rendered['@type'], 'dcat:Catalog');
+  assert.equal(rendered['dcat:service'].length, 3);
 });

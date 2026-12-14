@@ -36,18 +36,24 @@ listServices();
 
 Neither operation follows provider URLs or downloads OpenAPI documents.
 `discovery` reads `GET /v1/catalog`. It requires the mixed catalogue feature,
-which is unavailable in Registry Stack 0.59. A public Manifest service can be
-listed even when its provider requires separate authentication. For example,
-a ministry can publish descriptions of OpenCRVS and DHIS2 consultation APIs.
-Use the provider's own adaptor, authorization and data handling rules to
-access restricted records.
+which is unavailable in Registry Stack 0.59. Standard DCAT 3 JSON-LD origins
+publish ordinary `data-service` descriptions without a proprietary envelope or
+mandatory `participantId`. DSP 2025-1 origins appear in browse listings as
+`dsp-connector` entries with the Dataspace Protocol profile and cannot be
+selected as ordinary REST APIs. A public service can be listed even when its
+provider requires separate authentication. For example, a ministry can publish
+descriptions of OpenCRVS, DHIS2 or OpenSPP APIs. Use the provider's own
+adaptor, authorization and data handling rules to access restricted records.
 
 ### Browse institutions and inspect a service
 
-Use this connection to group the editor tree by publication. Omit `filters`
-for the complete directory. A participant ID can default to the catalogue
-base URL. Two origins claiming the same ID remain separate, and an origin
-can have zero services. The publisher may differ from the API operator.
+Use this connection to group the editor tree by publication origin. Omit
+`filters` for the complete directory. Standard DCAT 3 origins group by origin
+and publisher claim without requiring a `participantId`. Only DSP 2025-1
+origins carry an explicit `participantId`, and filtering by `participantId`
+never matches records where `participantId` is absent. Two origins carrying
+identical publisher claims remain separate, and an origin can have zero
+services. The publisher may differ from the API operator.
 
 ```json
 {
@@ -66,7 +72,7 @@ listParticipants();
 ```
 
 ```js
-listServices({ originId: "ministry", participantId: "https://health.example.org/ministry" });
+listServices({ originId: "ministry" });
 ```
 
 ```js
@@ -74,13 +80,16 @@ listOperations({ recordId: state.data.recordId });
 ```
 
 Pass the selected record ID as a string. The last step returns `record`,
-`operations` and, for a selected contract, `openapiDigest`. The participant tree
+`operations`, and for a selected OpenAPI contract both `openapiDigest` and
+`contractUrl`. Operations from OpenAPI documents may omit `operationId` when
+browsing by `method` and `path`. Named selection in `consultation` mode still
+requires an explicit `operationId` and never invents one. The participant tree
 uses two requests regardless of the number of services. Operation details load
 only on selection. The adaptor retries one inconsistent pair of directory
 reads. Repeated drift stops the lookup. A known service without published
-operations returns an empty list. An unknown ID or unsupported directory
-route fails the lookup. Ask the operator to update Discovery and rebuild
-older packages to include publishers with zero services.
+operations returns an empty list. An unknown ID, a `dsp-connector` record or
+an unsupported directory route fails the lookup. Ask the operator to update
+Discovery and rebuild older packages to include publishers with zero services.
 
 ## Check what one provider connection can see
 
@@ -122,13 +131,15 @@ view, versioned contract and named input against the provider's configuration.
   "service": {
     "recordId": "urn:example:record:birth",
     "serviceId": "https://health.example.org/services/opencrvs",
-    "participantId": "https://health.example.org/ministry",
+    "publisher": "Ministry of Health",
+    "publisherId": "https://health.example.org/ministry",
     "originId": "ministry",
-    "originUrl": "https://health.example.org/catalog.json",
+    "originUrl": "https://health.example.org/dcat.jsonld",
     "originContentDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "endpointUrl": "https://opencrvs.example.org/govstack/registries"
   },
   "operation": {
+    "contractUrl": "https://opencrvs.example.org/openapi.json",
     "openapiDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "operationId": "lookupBirthRegistrations",
     "method": "POST",
@@ -143,21 +154,29 @@ view, versioned contract and named input against the provider's configuration.
 }
 ```
 
-The adaptor first rechecks the public record and operation. A change to
-the approved publication, including its formatting, requires review. Changes
-to other publications do not. Only the configured Adapter receives the
-credential, on `GET /v1/capabilities` relative to its mount. Registry Adapter
-journals this check. Its policy must be loaded and the presented token
-must carry the current scopes. The example
-never submits the lookup POST. Supported reads are `lookup` with a selector,
-`search` with a named search, and `list` or `retrieve` without either.
+The adaptor first rechecks the public record, publisher claim and operation.
+`publisher`, `publisherId` and `participantId` are optional pins, and exact
+equality including absence is enforced so an added, removed or changed claim
+forces explicit reapproval. A change to the approved publication, its OpenAPI
+contract digest or its pinned `contractUrl` returns `unknown` with reason
+`stale` before contacting the provider. A withdrawn record or a `dsp-connector`
+entry returns `unknown` with reason `directory` before contacting the provider.
+Changes to other publications do not affect this check. Only the configured
+Adapter receives the credential, on `GET /v1/capabilities` relative to its
+`/govstack/registries` mount. Native REST APIs such as OpenSPP's
+`/api/v2/spp/...` routes stay ordinary browsable `data-service` entries and
+cannot use Adapter Consultation mode. Registry Adapter journals this check. Its
+policy must be loaded and the presented token must carry the current scopes.
+The example never submits the lookup POST. Supported reads are `lookup` with a
+selector, `search` with a named search, and `list` or `retrieve` without either.
 For DHIS2 the example search uses collection `people-summary`, operation
 `searchPeopleSummary`, view `person-summary` and search `by-org-unit`.
-For OpenSPP the example uses registry `https://registry.example/registries/social`,
-collection `individuals`, capability `lookup`, view `individual-status` and
-selector `by-external-id`. Pin `lookupIndividuals` to
-`POST /v1/collections/individuals/lookup` and review the OpenSPP service
-and both digests separately. The visibility check needs no external ID.
+For OpenSPP's Consultation adapter the example uses registry
+`https://registry.example/registries/social`, collection `individuals`,
+capability `lookup`, view `individual-status` and selector `by-external-id`.
+Pin `lookupIndividuals` to `POST /v1/collections/individuals/lookup` and review
+the OpenSPP service and both digests separately. The visibility check needs no
+external ID.
 
 The matcher follows Registry Adapter's current provider rules, including
 a single named input for lookup or search and one view per collection.
@@ -211,9 +230,11 @@ silently substitute an incomplete result.
 ## Read a public JSON resource
 
 Check a selected `data-service` against the approved origin and the provider's
-API documentation. Verify the SHA-256 digest of the actual published
-`catalog.json` bytes independently. Put the reviewed values in the connection,
-never in data supplied to the job. Replace the illustrative digest below.
+API documentation. Verify the SHA-256 digest of the actual published DCAT 3
+JSON-LD bytes independently. Put the reviewed values in the connection, never
+in data supplied to the job. Replace the illustrative digest below. Omit
+`publisher`, `publisherId` or `participantId` when the reviewed catalog record
+omits them.
 
 ```json
 {
@@ -221,9 +242,10 @@ never in data supplied to the job. Replace the illustrative digest below.
   "baseUrl": "https://directory.example.org",
   "service": {
     "serviceId": "https://health.example.org/services/regions",
-    "participantId": "https://health.example.org/ministry",
+    "publisher": "Ministry of Health",
+    "publisherId": "https://health.example.org/ministry",
     "originId": "ministry",
-    "originUrl": "https://health.example.org/catalog.json",
+    "originUrl": "https://health.example.org/dcat.jsonld",
     "originContentDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "endpointUrl": "https://regions.example.org",
     "path": "/v1/regions"
@@ -237,12 +259,15 @@ Run the following job. It replaces `state.data` with the JSON response.
 getPublicService();
 ```
 
-Each run queries the current catalogue by service IRI. Exactly one record for
-that origin and service must match all six reviewed fields. A change anywhere
-in the publication can change its digest. Check the publication and update
-the connection only after review. A fresh query sees the directory's current
-package, which may predate a publisher change. The operator must refresh it.
-The request uses only the configured endpoint and literal path.
+Each run queries the current catalogue by service IRI for ordinary
+`data-service` entries. Exactly one record for that `originId` and `serviceId`
+must match every reviewed field, including exact publisher claims (and their
+absence when omitted). A `dsp-connector` entry is never accepted. A change
+anywhere in the publication can change its digest. Check the publication and
+update the connection only after review. A fresh query sees the directory's
+current package, which may predate a publisher change. The operator must
+refresh it. The request uses only the configured `endpointUrl` and literal
+`path`, verified to stay within the approved origin and path prefix.
 
 ### Try X-Road for the same job
 

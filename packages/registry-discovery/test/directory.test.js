@@ -4,10 +4,12 @@ import { test } from "node:test";
 import { getPublicService, listServices, metadata } from "../src/index.js";
 
 const digest = "sha256:" + "1".repeat(64);
+const dspProfile = "https://w3id.org/dspace/2025/1";
 const regions = [{ code: "N", label: "North" }];
 const pin = {
   originId: "ministry", serviceId: "https://health.example.org/services/regions",
-  participantId: "https://health.example.org/ministry", originUrl: "https://health.example.org/catalog.json",
+  publisher: "Ministry of Health", publisherId: "https://health.example.org/ministry",
+  originUrl: "https://health.example.org/dcat.jsonld",
   originContentDigest: digest,
 };
 
@@ -22,7 +24,13 @@ async function setup(t) {
     response.setHeader("content-type", "application/json");
     if (path === "/v1/catalog") {
       assert.equal(request.headers["x-road-client"], undefined);
-      return response.end(JSON.stringify({ catalogRevision: digest, items: fixture.items }));
+      const params = new URL(request.url, "http://127.0.0.1").searchParams;
+      const kind = params.get("serviceKind");
+      const id = params.get("serviceId");
+      const items = fixture.items.filter(item =>
+        (!kind || fixture.ignoreKindFilter || item.serviceKind === kind) &&
+        (!id || fixture.ignoreIdFilter || item.serviceId === id));
+      return response.end(JSON.stringify({ catalogRevision: digest, items }));
     }
     if (path === "/v1/regions") {
       if (fixture.contentType) response.setHeader("content-type", fixture.contentType);
@@ -39,8 +47,8 @@ async function setup(t) {
     service: { ...pin, endpointUrl: baseUrl, path: "/v1/regions" },
   };
   const record = {
-    ...pin, recordId: "urn:example:record:1", title: "Regions", publisher: "Ministry of Health",
-    serviceKind: "data-service", endpointUrl: baseUrl, description: "", conformsTo: [],
+    ...pin, recordId: "urn:example:record:1", title: "Regions",
+    serviceKind: "data-service", endpointUrl: baseUrl, conformsTo: [],
     originFetchedAt: "2026-01-01T00:00:00Z",
   };
   const fixture = { configuration, paths, items: [record] };
@@ -74,10 +82,93 @@ test("a fresh exact match is required even after a successful editor preview and
     items[0] = { ...original, [field]: field === "originContentDigest" ? "sha256:" + "2".repeat(64) : "https://other.example.org" };
     await assert.rejects(job({ configuration }), /service|catalog/i, field);
   }
+  for (const claim of ["publisher", "publisherId"]) {
+    const removed = { ...original };
+    delete removed[claim];
+    items[0] = removed;
+    await assert.rejects(job({ configuration }), /service|catalog/i, "removed " + claim);
+  }
+  items[0] = { ...original, participantId: "urn:dsp:unexpected" };
+  await assert.rejects(job({ configuration }), /service|catalog/i, "added participantId");
   items[0] = { ...original, serviceKind: "evidence" };
+  await assert.rejects(job({ configuration }), /service|catalog/i);
+  items[0] = { ...original, serviceKind: "dsp-connector", participantId: "urn:dsp:ministry", conformsTo: [dspProfile] };
   await assert.rejects(job({ configuration }), /service|catalog/i);
   items.splice(0, 1, original, { ...original, recordId: "urn:example:record:3" });
   await assert.rejects(job({ configuration }), /one/);
+  assert.equal(paths.filter(path => path === "/v1/regions").length, 1);
+});
+
+test("endpointUrl path prefixes are preserved and cannot be escaped by path traversal", async t => {
+  const { configuration, items } = await setup(t);
+  const prefixed = configuration.service.endpointUrl + "/api";
+  items[0] = { ...items[0], endpointUrl: prefixed };
+  const server = createServer((req, res) => {
+    res.writeHead(req.url === "/api/v1/regions" ? 200 : 404, { "content-type": "application/json" })
+      .end(JSON.stringify(regions));
+  });
+  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const prefixedEndpoint = "http://127.0.0.1:" + server.address().port + "/api";
+  items[0] = { ...items[0], endpointUrl: prefixedEndpoint };
+  const prefixedConfig = { ...configuration, service: { ...configuration.service, endpointUrl: prefixedEndpoint } };
+  assert.deepEqual((await getPublicService()({ configuration: prefixedConfig })).data, regions);
+  await assert.rejects(getPublicService()({ configuration: {
+    ...prefixedConfig, service: { ...prefixedConfig.service, path: "/../v1/regions" },
+  } }), /path/);
+});
+
+test("independent DCAT services without participantId, publisher or description work and detect added claims", async t => {
+  const { configuration, paths, items } = await setup(t);
+  const minimalService = {
+    originId: pin.originId, serviceId: pin.serviceId, originUrl: pin.originUrl,
+    originContentDigest: digest, endpointUrl: configuration.service.endpointUrl, path: "/v1/regions",
+  };
+  const minimalRecord = {
+    recordId: "urn:example:record:minimal", originId: pin.originId, serviceId: pin.serviceId,
+    originUrl: pin.originUrl, originContentDigest: digest, endpointUrl: configuration.service.endpointUrl,
+    title: "Regions", serviceKind: "data-service", conformsTo: [],
+  };
+  items.splice(0, items.length, minimalRecord);
+  const config = { ...configuration, service: minimalService };
+  assert.deepEqual((await getPublicService()({ configuration: config })).data, regions);
+  items[0] = { ...minimalRecord, publisher: "Unexpected Publisher" };
+  await assert.rejects(getPublicService()({ configuration: config }), /service|catalog/i);
+  assert.equal(paths.filter(path => path === "/v1/regions").length, 1);
+});
+
+test("ambiguous same serviceId across two origins requires an exact originId match and DSP connectors stay browse-only", async t => {
+  const { configuration, paths, items } = await setup(t);
+  const secondOrigin = { ...items[0], recordId: "urn:example:record:2", originId: "other-origin" };
+  const dspRecord = {
+    recordId: "urn:example:record:dsp", serviceId: "https://partner.example.org/connector",
+    originId: "partner-dsp", originUrl: "https://partner.example.org/dsp.jsonld", originContentDigest: digest,
+    participantId: "urn:dsp:partner", title: "Partner DSP", serviceKind: "dsp-connector",
+    endpointUrl: configuration.service.endpointUrl, conformsTo: [dspProfile],
+  };
+  items.push(secondOrigin, dspRecord);
+  const publicConfig = { mode: "discovery", baseUrl: configuration.baseUrl, development: true };
+  const tree = await metadata(publicConfig);
+  const dspNode = tree.children.find(child => child.name === dspRecord.recordId);
+  assert.equal(dspNode.type, "dsp-connector");
+  assert.deepEqual(dspNode.children.map(child => child.name), [dspProfile]);
+  const missingOrigin = { ...configuration.service };
+  delete missingOrigin.originId;
+  await assert.rejects(getPublicService()({ configuration: { ...configuration, service: missingOrigin } }));
+  await assert.rejects(getPublicService()({ configuration: {
+    ...configuration, service: { ...configuration.service, originId: "wrong-origin" },
+  } }), /approved service/);
+  const dspConfig = {
+    ...configuration,
+    service: {
+      originId: dspRecord.originId, serviceId: dspRecord.serviceId, originUrl: dspRecord.originUrl,
+      originContentDigest: digest, participantId: dspRecord.participantId,
+      endpointUrl: dspRecord.endpointUrl, path: "/v1/regions",
+    },
+  };
+  await assert.rejects(getPublicService()({ configuration: dspConfig }), /approved service|catalog/i);
+  const exact = await getPublicService()({ configuration });
+  assert.deepEqual(exact.data, regions);
   assert.equal(paths.filter(path => path === "/v1/regions").length, 1);
 });
 

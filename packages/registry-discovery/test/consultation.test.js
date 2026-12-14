@@ -44,7 +44,7 @@ test("match the exact reviewed OpenCRVS or DHIS2 read operation", () => {
   const { search: name, ...summary } = search;
   const list = { ...summary, capability: "list", operationId: "listPeopleSummary",
     method: "GET", path: "/v1/collections/people-summary/records" };
-  for (const pin of [lookup, retrieve, search, list]) {
+  for (const pin of [lookup, { ...lookup, contractUrl: "https://registry.example/openapi.json" }, retrieve, search, list]) {
     validateConsultation(pin);
     assert.deepEqual(consultationVisibility({ collections: [civil, people] }, pin), visible);
   }
@@ -61,7 +61,7 @@ test("require a complete, internally consistent Consultation pin with a fixed sa
     { path: lookup.path + "?a=1" }, { selector: ["by-tracking-id"] }, { selector: " " },
     { search: "by-person" }, { registry: "urn:only" }, { registry: "https://user@registry.example" },
     { contract: "https://registry.example/latest" }, { contract: contract + "#unreviewed" },
-    { view: "a".repeat(129) }, { extra: "private input" },
+    { view: "a".repeat(129) }, { extra: "private input" }, { contractUrl: "not-a-url" }, { contractUrl: "https://user@registry.example/openapi.json" },
     { capability: "create", operationId: "createBirthRegistrations", path: "/v1/collections/birth-registrations/records" },
   ]) {
     assert.throws(() => validateConsultation({ ...lookup, ...change }),
