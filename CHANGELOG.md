@@ -4,6 +4,51 @@
 
 ### Added
 
+- Browse participants by publication and inspect selected OpenAPI operations.
+  Use `checkAccess()` with a dedicated OpenFn credential to check a Registry
+  Adapter Consultation operation or Evidence definition. Visibility is
+  advisory. Missing entries, stale approvals and outages report `unknown`.
+  Deploy the matching Discovery reader and rebuild enriched catalogues first.
+  The Discovery workspace now also uses the generated TypeScript client
+  0.59.0 for Evidence definitions. The signed Evidence adaptor stays on 0.45.
+- The Discovery pilot checks caller visibility for OpenSPP's
+  `lookupIndividuals` alongside OpenCRVS and DHIS2 using local HTTP fixtures.
+- `@openfn/language-registry-discovery` provides metadata, service listings
+  and a reviewed public JSON GET through Registry Discovery or X-Road REST.
+  Native Evidence discovery uses `@registrystack/client-node` 0.59.0. Mixed
+  service listings require Discovery with `/v1/catalog`. The 0.45 pilot stays
+  on its existing clients and deployment images.
+- The Discovery adaptor and pilot browse DCAT 3 JSON-LD (`dcat-jsonld`)
+  and public DSP 2025-1 (`dsp-2025-1`) sources through Registry Discovery.
+  - `participantId` is optional on `discovery` and `consultation` approvals
+    and on service and participant records. Ordinary DCAT 3 services can
+    carry `publisher`, `publisherId`, `description` and `servesDatasets`.
+    Only explicit DSP 2025-1 identities carry `participantId`. Filtering
+    by `participantId` excludes records where it is absent.
+  - `discovery` and `consultation` approvals pin exact equality (including
+    absence) on `publisher`, `publisherId` and `participantId`, so adding,
+    removing or changing a publisher claim invalidates approval and requires
+    explicit review. `discovery` also accepts optional `recordId`, and
+    `consultation` accepts optional `operation.contractUrl`.
+  - For public GETs with an indexed contract, set `service.openapiDigest` to
+    the SHA-256 digest of the reviewed OpenAPI bytes. Each call rechecks the
+    digest and exact GET path. Omit the digest for services without a contract.
+  - `/v1/participants` records require `sourceKind` (`"dcat"` or `"dsp"`),
+    accept optional `datasetCount`, and keep distinct origins with identical
+    publisher claims separate in `listParticipants` and `metadata`.
+  - `/v1/operations` requires `contractUrl` whenever `openapiDigest` is present,
+    and allows omitted `operationId` when browsing via `listOperations`. Named
+    selection (`checkAccess` in `consultation` mode and `namedOperation`)
+    refuses operations without an explicit `operationId` without inventing one.
+  - DSP 2025-1 connectors (`serviceKind: "dsp-connector"`, `conformsTo`
+    including `"https://w3id.org/dspace/2025/1"`) are visible and
+    distinguishable in catalog browse results and excluded from
+    ordinary API selection (`getPublicService`, `listOperations`, `checkAccess`).
+  - Native REST APIs (such as OpenSPP's `/api/v2/spp` routes) browse cleanly as
+    ordinary `data-service` entries and are never accepted by Registry Adapter
+    Consultation mode.
+- The local Discovery comparison includes synthetic
+  OpenCRVS and DHIS2 service descriptions and an X-Road HTTP simulator.
 - The event bridge accepts `BREG_BIND_HOST=127.0.0.1` for host-local receivers.
   Its existing `0.0.0.0` default remains unchanged.
 - `@openfn/language-registry-casework` wraps the native Casework client for
@@ -15,6 +60,10 @@
 
 ### Changed
 
+- Workspace checks require Node 24.11 or later to match the native clients.
+  Deploy the Registry Discovery catalogue feature before enabling mixed
+  discovery. X-Road REST support is experimental and tested with local HTTP
+  fixtures and upstream protocol examples.
 - The Evidence, BREG and Casework adaptors pin the published
   `@registrystack/client` 0.45.0. Configuration uses `attemptTimeoutMilliseconds`
   and `maximumResponseBytes`; the client's error kinds are kebab-case, and the

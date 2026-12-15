@@ -1,0 +1,261 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Registry Discovery and provider checks",
+  "description": "Browse public services or check visibility with a dedicated provider credential.",
+  "type": "object",
+  "oneOf": [
+    {
+      "title": "Registry Discovery catalogue",
+      "additionalProperties": false,
+      "required": ["mode", "baseUrl"],
+      "properties": {
+        "mode": { "const": "discovery" },
+        "baseUrl": { "$ref": "#/definitions/baseUrl" },
+        "development": { "$ref": "#/definitions/development" },
+        "service": {
+          "title": "Approved public data service",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["serviceId", "originId", "originUrl", "originContentDigest", "endpointUrl", "path"],
+          "properties": {
+            "recordId": { "$ref": "#/definitions/identifier" },
+            "serviceId": { "$ref": "#/definitions/identifier" },
+            "originId": { "$ref": "#/definitions/identifier" },
+            "originUrl": { "type": "string", "description": "Exact publication URL in the reviewed catalogue record." },
+            "originContentDigest": { "$ref": "#/definitions/digest" },
+            "openapiDigest": { "$ref": "#/definitions/digest" },
+            "publisher": { "$ref": "#/definitions/text" },
+            "publisherId": { "$ref": "#/definitions/identifier" },
+            "participantId": { "$ref": "#/definitions/identifier" },
+            "endpointUrl": { "type": "string", "description": "Approved provider base URL." },
+            "path": { "$ref": "#/definitions/path" }
+          }
+        }
+      }
+    },
+    {
+      "title": "Registry Discovery participants",
+      "additionalProperties": false,
+      "required": ["mode", "baseUrl"],
+      "properties": {
+        "mode": { "const": "participants" },
+        "baseUrl": { "$ref": "#/definitions/baseUrl" },
+        "development": { "$ref": "#/definitions/development" },
+        "filters": {
+          "type": "object",
+          "description": "Narrow the editor tree and default listings. Explicit job filters replace these defaults.",
+          "additionalProperties": false,
+          "properties": {
+            "originId": { "$ref": "#/definitions/identifier" },
+            "participantId": { "$ref": "#/definitions/identifier" }
+          }
+        }
+      }
+    },
+    {
+      "title": "X-Road REST directory (experimental)",
+      "additionalProperties": false,
+      "required": ["mode", "baseUrl", "clientId", "subsystem"],
+      "properties": {
+        "mode": { "const": "xroad" },
+        "baseUrl": { "$ref": "#/definitions/baseUrl" },
+        "development": { "$ref": "#/definitions/development" },
+        "clientId": { "$ref": "#/definitions/subsystem" },
+        "subsystem": { "$ref": "#/definitions/subsystem" },
+        "service": {
+          "title": "Approved public X-Road service",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["serviceCode", "path"],
+          "properties": {
+            "serviceCode": { "type": "string", "pattern": "^[A-Za-z0-9'()+,.=?-]+$", "not": { "enum": [".", ".."] } },
+            "path": { "$ref": "#/definitions/path" }
+          }
+        }
+      }
+    },
+    {
+      "title": "Registry Discovery Evidence directory",
+      "additionalProperties": false,
+      "required": ["mode", "baseUrl"],
+      "properties": {
+        "mode": { "const": "evidence" },
+        "baseUrl": { "$ref": "#/definitions/baseUrl" },
+        "development": { "$ref": "#/definitions/development" },
+        "requirementId": { "$ref": "#/definitions/uriIdentifier" },
+        "jurisdiction": { "$ref": "#/definitions/uriIdentifier" }
+      },
+      "dependencies": { "jurisdiction": ["requirementId"] }
+    },
+    {
+      "title": "Check a Registry Adapter Consultation operation",
+      "additionalProperties": false,
+      "required": ["mode", "baseUrl", "token", "service", "operation"],
+      "properties": {
+        "mode": { "const": "consultation" },
+        "baseUrl": { "type": "string", "description": "Public Discovery base URL." },
+        "development": { "$ref": "#/definitions/development" },
+        "token": {
+          "type": "string", "format": "password", "writeOnly": true, "pattern": "^[A-Za-z0-9._~+/-]+=*$",
+          "description": "Adapter bearer token without the Bearer prefix. Sent only to the approved Adapter."
+        },
+        "service": {
+          "title": "Reviewed Discovery record",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["recordId", "serviceId", "originId", "originUrl", "originContentDigest", "endpointUrl"],
+          "properties": {
+            "recordId": { "$ref": "#/definitions/identifier" },
+            "serviceId": { "$ref": "#/definitions/identifier" },
+            "originId": { "$ref": "#/definitions/identifier" },
+            "originUrl": { "type": "string", "description": "Exact publication URL in the reviewed catalogue record." },
+            "originContentDigest": { "$ref": "#/definitions/digest" },
+            "publisher": { "$ref": "#/definitions/text" },
+            "publisherId": { "$ref": "#/definitions/identifier" },
+            "participantId": { "$ref": "#/definitions/identifier" },
+            "endpointUrl": { "type": "string", "pattern": "^https?://[^/]+(?:/[^/]+)*/govstack/registries/?$" }
+          }
+        },
+        "operation": {
+          "title": "Reviewed Consultation read",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["openapiDigest", "operationId", "method", "path", "collectionId", "registry", "capability", "contract", "view"],
+          "properties": {
+            "contractUrl": { "type": "string", "description": "Optional reviewed OpenAPI contract URL matching the directory listing." },
+            "openapiDigest": { "$ref": "#/definitions/digest" },
+            "operationId": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{0,127}$" },
+            "method": { "enum": ["GET", "POST"] },
+            "path": { "type": "string", "pattern": "^/v1/collections/[a-z][a-z0-9-]{0,127}/(?:lookup|search|records(?:/\\{recordId\\})?)$" },
+            "collectionId": { "$ref": "#/definitions/adapterId" },
+            "registry": {
+              "type": "string", "maxLength": 2048,
+              "anyOf": [{ "$ref": "#/definitions/https" }, { "pattern": "^urn:[^:\\s?#\\\\]+:[^:\\s?#\\\\][^\\s?#\\\\]*$" }]
+            },
+            "capability": { "enum": ["retrieve", "list", "lookup", "search"] },
+            "contract": {
+              "type": "string", "maxLength": 2048, "allOf": [{ "$ref": "#/definitions/https" }],
+              "pattern": "^https://[^/]+/(?:[^/]*/)*v?[0-9]",
+              "description": "Versioned HTTPS identifier from the reviewed Consultation contract."
+            },
+            "view": { "$ref": "#/definitions/adapterId" },
+            "selector": { "$ref": "#/definitions/namedInput" },
+            "search": { "$ref": "#/definitions/namedInput" }
+          },
+          "oneOf": [
+            { "properties": { "capability": { "const": "lookup" }, "selector": true, "search": false }, "required": ["selector"] },
+            { "properties": { "capability": { "const": "search" }, "selector": false, "search": true }, "required": ["search"] },
+            { "properties": { "capability": { "enum": ["retrieve", "list"] }, "selector": false, "search": false } }
+          ]
+        }
+      }
+    },
+    {
+      "title": "Check an Evidence definition",
+      "additionalProperties": false,
+      "required": ["mode", "baseUrl", "token", "definition"],
+      "properties": {
+        "mode": { "const": "evidence-definition" },
+        "baseUrl": { "type": "string", "description": "Approved Evidence provider base URL." },
+        "development": { "$ref": "#/definitions/development" },
+        "token": {
+          "type": "string", "format": "password", "writeOnly": true, "pattern": "^[A-Za-z0-9._~+/-]+=*$",
+          "description": "Evidence provider bearer token without the Bearer prefix."
+        },
+        "definition": {
+          "title": "Reviewed Evidence definition",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["audience", "issuedBy", "providedBy", "handle", "requirement", "purpose", "evidenceType", "configurationRevision"],
+          "properties": {
+            "audience": { "$ref": "#/definitions/evidenceUri" },
+            "issuedBy": { "$ref": "#/definitions/evidenceUri" },
+            "providedBy": { "$ref": "#/definitions/evidenceUri" },
+            "handle": { "type": "string", "pattern": "^[a-z][a-z0-9._-]{0,127}$" },
+            "requirement": { "$ref": "#/definitions/evidenceUri" },
+            "purpose": { "type": "string", "pattern": "^[a-z][a-z0-9._:-]{0,127}$" },
+            "evidenceType": { "$ref": "#/definitions/evidenceUri" },
+            "configurationRevision": { "$ref": "#/definitions/digest" }
+          }
+        }
+      }
+    }
+  ],
+  "if": { "required": ["development"], "properties": { "development": { "const": true } } },
+  "then": {
+    "properties": {
+      "baseUrl": { "$ref": "#/definitions/loopback" },
+      "service": {
+        "type": "object",
+        "properties": {
+          "endpointUrl": { "$ref": "#/definitions/loopback" },
+          "originUrl": { "anyOf": [{ "$ref": "#/definitions/https" }, { "$ref": "#/definitions/loopback" }] }
+        }
+      },
+      "operation": {
+        "type": "object",
+        "properties": {
+          "contractUrl": { "anyOf": [{ "$ref": "#/definitions/https" }, { "$ref": "#/definitions/loopback" }] }
+        }
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "baseUrl": { "$ref": "#/definitions/https" },
+      "service": {
+        "type": "object",
+        "properties": {
+          "endpointUrl": { "$ref": "#/definitions/https" },
+          "originUrl": { "$ref": "#/definitions/https" }
+        }
+      },
+      "operation": {
+        "type": "object",
+        "properties": {
+          "contractUrl": { "$ref": "#/definitions/https" }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "baseUrl": {
+      "type": "string",
+      "description": "Canonical Discovery or X-Road security server URL without credentials, query or fragment."
+    },
+    "development": {
+      "type": "boolean",
+      "default": false,
+      "description": "Use only loopback connections and permit development services."
+    },
+    "https": {
+      "type": "string",
+      "pattern": "^https://(?:[a-z0-9.-]+|\\[[a-f0-9:]+\\])(?::[1-9][0-9]{0,4})?(?:/[^\\s?#\\\\]*)?$"
+    },
+    "loopback": {
+      "type": "string",
+      "pattern": "^https?://(?:127\\.0\\.0\\.1|localhost|\\[::1\\])(?::[1-9][0-9]{0,4})?(?:/[^\\s?#\\\\]*)?$"
+    },
+    "text": { "type": "string", "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f]+$" },
+    "identifier": { "type": "string", "maxLength": 4096, "pattern": "^[^\\s\\u0000-\\u001f\\u007f]+$" },
+    "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "adapterId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,127}$" },
+    "namedInput": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,127}$" },
+    "evidenceUri": { "type": "string", "maxLength": 512, "allOf": [{ "$ref": "#/definitions/uriIdentifier" }] },
+    "uriIdentifier": {
+      "type": "string",
+      "maxLength": 4096,
+      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:[^\\s\\u0000-\\u001f\\u007f]+$"
+    },
+    "subsystem": {
+      "type": "string",
+      "description": "Raw instance/memberClass/memberCode/subsystemCode. Both subsystems must use the same instance.",
+      "pattern": "^(?!(?:[^/]+/)*\\.{1,2}(?:/|$))(?:[A-Za-z0-9'()+,.=?-]+/){3}[A-Za-z0-9'()+,.=?-]+$"
+    },
+    "path": {
+      "type": "string",
+      "description": "Literal GET path beginning with a slash, without parameters, templates or wildcards.",
+      "pattern": "^(?:/(?!\\.{1,2}(?:/|$))[A-Za-z0-9._~-]+)+$"
+    }
+  }
+}

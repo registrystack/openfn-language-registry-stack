@@ -1,0 +1,30 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Health regions and directory status",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/v1/regions": {
+      "get": {
+        "operationId": "listRegions",
+        "summary": "List public health region codes and names",
+        "responses": {
+          "200": {
+            "description": "Region codes and names"
+          }
+        }
+      }
+    },
+    "/v1/status": {
+      "get": {
+        "summary": "Read public service status",
+        "responses": {
+          "200": {
+            "description": "Public service status"
+          }
+        }
+      }
+    }
+  }
+}

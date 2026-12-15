@@ -1,0 +1,67 @@
+{
+  "@context": {
+    "dcat": "http://www.w3.org/ns/dcat#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "foaf": "http://xmlns.com/foaf/0.1/"
+  },
+  "@id": "https://health.example.org/dcat.jsonld",
+  "@type": "dcat:Catalog",
+  "dcterms:title": "Ministry of Health services",
+  "dcterms:description": "A fictional ministry publishes public descriptions of two restricted consultation services and a public directory of health regions.",
+  "dcterms:publisher": {
+    "@id": "https://health.example.org/ministry",
+    "@type": "foaf:Agent",
+    "foaf:name": "Ministry of Health"
+  },
+  "dcat:dataset": [
+    {
+      "@id": "https://health.example.org/datasets/birth-registrations",
+      "@type": "dcat:Dataset",
+      "dcterms:title": "Birth registrations"
+    },
+    {
+      "@id": "https://health.example.org/datasets/tracked-people",
+      "@type": "dcat:Dataset",
+      "dcterms:title": "DHIS2 Tracker registrations"
+    },
+    {
+      "@id": "https://health.example.org/datasets/health-regions",
+      "@type": "dcat:Dataset",
+      "dcterms:title": "Health regions"
+    }
+  ],
+  "dcat:service": [
+    {
+      "@id": "https://health.example.org/services/opencrvs",
+      "@type": "dcat:DataService",
+      "dcterms:title": "OpenCRVS birth registration",
+      "dcterms:description": "Look up a single birth registration summary by tracking ID through the OpenCRVS consultation adapter.",
+      "dcat:endpointURL": { "@id": "https://opencrvs.example.org/govstack/registries" },
+      "dcat:endpointDescription": { "@id": "https://opencrvs.example.org/openapi.json" },
+      "dcat:servesDataset": [
+        { "@id": "https://health.example.org/datasets/birth-registrations" }
+      ]
+    },
+    {
+      "@id": "https://health.example.org/services/dhis2",
+      "@type": "dcat:DataService",
+      "dcterms:title": "DHIS2 Tracker",
+      "dcterms:description": "Search for programme registrations by organisation unit through the DHIS2 consultation adapter.",
+      "dcat:endpointURL": { "@id": "https://dhis2.example.org/govstack/registries" },
+      "dcat:endpointDescription": { "@id": "https://dhis2.example.org/openapi.json" },
+      "dcat:servesDataset": [
+        { "@id": "https://health.example.org/datasets/tracked-people" }
+      ]
+    },
+    {
+      "@id": "https://health.example.org/services/regions",
+      "@type": "dcat:DataService",
+      "dcterms:title": "Health regions",
+      "dcat:endpointURL": { "@id": "https://regions.example.org" },
+      "dcat:endpointDescription": { "@id": "https://regions.example.org/openapi.json" },
+      "dcat:servesDataset": [
+        { "@id": "https://health.example.org/datasets/health-regions" }
+      ]
+    }
+  ]
+}
