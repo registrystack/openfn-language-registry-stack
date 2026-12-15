@@ -109,6 +109,23 @@ test("DSP connectors require explicit participantId and DSP profile, browse clea
   }
 });
 
+test("only an exact DSP profile in an array identifies a connector, including when browsing", async () => {
+  const similar = dspProfile + "/context.jsonld";
+  const ordinary = { ...service, conformsTo: [similar] };
+  const connector = { ...dspService, conformsTo: ["https://example.org/other", dspProfile] };
+  assert.deepEqual(await services(reader(page(ordinary, connector)).read), [ordinary, connector]);
+  assert.deepEqual(catalog(page(ordinary)), [ordinary]);
+  await assert.rejects(services(reader(page({ ...dspService, conformsTo: [similar] })).read), /catalog/);
+  for (const row of [service, dspService]) {
+    for (const conformsTo of [dspProfile, null, [null, dspProfile], [[dspProfile]]]) {
+      await assert.rejects(services(reader(page({ ...row, conformsTo })).read), /catalog/);
+    }
+  }
+  const mislabeled = { ...service, conformsTo: [similar, dspProfile] };
+  assert.throws(() => catalog(page(mislabeled)), /DSP/);
+  await assert.rejects(services(reader(page(mislabeled)).read), /DSP/);
+});
+
 test("browsing skips unfamiliar service kinds but preserves record uniqueness and strict selection", async () => {
   const other = { serviceKind: "future", recordId: "urn:record:other" };
   const builtAt = "2026-01-01T00:00:00Z";

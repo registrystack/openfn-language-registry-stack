@@ -8,6 +8,7 @@ export const recordIdentifier = value => text(value) && !/\s/u.test(value) && [.
 
 const optionalText = value => value === undefined || text(value);
 const optionalIdentifier = value => value === undefined || recordIdentifier(value);
+const advertisesDsp = profiles => Array.isArray(profiles) && profiles.some(profile => profile === DSP_PROFILE);
 
 function validUrl(value) {
   if (!recordIdentifier(value) || value.length > 2048 || !URL.canParse(value)) return false;
@@ -56,8 +57,7 @@ export function catalog(response, { browse = false } = {}) {
       if (!browse) throw new Error("Unsupported service kind in the catalog");
       if (![row.title, row.serviceId, row.originId, row.originUrl].every(text) ||
           !digest(row.originContentDigest) || !validServiceMetadata(row) ||
-          !recordIdentifier(row.participantId) ||
-          !Array.isArray(row.conformsTo) || !row.conformsTo.includes(DSP_PROFILE)) {
+          !recordIdentifier(row.participantId) || !advertisesDsp(row.conformsTo)) {
         throw new Error("Invalid or duplicate service in the catalog");
       }
       return true;
@@ -73,8 +73,8 @@ export function catalog(response, { browse = false } = {}) {
           !row.evidenceTypeIds.length || !row.evidenceTypeIds.every(text)))) {
       throw new Error("Invalid or duplicate service in the catalog");
     }
-    if (!browse && row.serviceKind === "data-service" && row.conformsTo?.includes(DSP_PROFILE)) {
-      throw new Error("A DSP connector cannot be selected as an ordinary service");
+    if (row.serviceKind === "data-service" && advertisesDsp(row.conformsTo)) {
+      throw new Error("A DSP connector cannot be listed as an ordinary service");
     }
     return true;
   });

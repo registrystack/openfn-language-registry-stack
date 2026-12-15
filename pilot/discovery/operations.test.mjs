@@ -542,6 +542,6 @@ test('live mixed DCAT 3 and DSP 2025-1 catalog distinguishes connectors and refu
     const connector = records.find(row => row.serviceKind === 'dsp-connector');
     assert.ok(connector);
     assert.equal(connector.participantId, 'urn:dsp:partner:demo');
-    assert.ok(connector.conformsTo.includes(dspProfile));
+    assert.ok(connector.conformsTo.some(profile => profile === dspProfile));
     await assert.rejects(runWorkflow(browse, 'listOperations', connector.recordId));
   });
