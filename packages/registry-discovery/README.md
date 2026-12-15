@@ -318,6 +318,10 @@ certificate settings are unsupported. The caller identifier alone cannot
 authenticate a client. Deployments requiring the adaptor to present mTLS
 credentials need a separate integration.
 
+For provider-side registration, see the experimental
+[Registry Manifest X-Road guide](https://github.com/registrystack/registry-stack/blob/main/products/manifest/docs/reference.md#x-road-8-connector-registration-experimental).
+The adaptor uses an existing Connector and needs no administrative credentials.
+
 ## Find Evidence using the native client
 
 ```json
@@ -337,27 +341,7 @@ mapping with its owner. Each returned binding must cover every required type.
 These are descriptions only. Requesting and verifying signed Evidence remains
 a separate, authenticated operation.
 
-## Prepare an X-Road 8 beta 2 Connector draft offline
-
-Run `registry-plan-connector public-input.json` or import `planRegistration`
-from `@openfn/language-registry-discovery/connector`. Provide a validated
-public `ManifestMetadata` v1 or rendered `registry-manifest-catalog/v1` as
-`manifest`, local OpenAPI 3.0 or 3.1 JSON as `openapi`, the Manifest
-`dataServiceId`, a colon-separated admin `subsystem` such as
-`DEV:GOV:123:Health`, a `serviceCode` and an explicit list of `operationIds`.
-Use absolute service IRIs, a canonical HTTPS endpoint and concrete paths.
-Resolve path references locally. For a base path prefix, declare one matching
-OpenAPI server. Check that the document describes the selected API.
-
-The preview prints proposed REST registration and endpoint requests based on
-the [beta 2 admin API](https://github.com/nordic-institute/X-Road/blob/9c2dd50cc37859173b3ded83553cd665ee1e5038/src/security-server/openapi-model/src/main/resources/META-INF/openapi-definition.yaml).
-`disabled: true` is a review instruction outside the request body. No live
-registration was tested. The tool never contacts the admin API, creates a
-subsystem, grants access or enables a service. Verify identifiers, reserved
-codes, the backend URL, disabled state and permissions on the target installation.
-The [beta 2 REST registration code](https://github.com/nordic-institute/X-Road/blob/9c2dd50cc37859173b3ded83553cd665ee1e5038/src/security-server/admin-service/application/src/main/java/org/niis/xroad/securityserver/restapi/service/ServiceDescriptionService.java#L501-L542)
-creates a wildcard endpoint. Leave it ungranted. Importing the entire
-OpenAPI document could include operations outside the selection.
+## Troubleshooting
 
 If the directory returns 404, check the mode and installed version. For
 missing X-Road routes, compare both method lists with the provider and check

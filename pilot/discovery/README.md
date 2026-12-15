@@ -185,17 +185,13 @@ Registry Manifest:
    the reviewed OpenAPI digest if Discovery indexes a contract. Listing a
    service grants no rights to invoke it.
 
-## Preview X-Road registration
+## Using an existing X-Road Connector
 
-```sh
-node packages/registry-discovery/bin/plan-connector.js pilot/discovery/fixtures/connector-input.json
-```
+Both demo modes simulate X-Road. A real installation needs onboarding,
+TLS configuration and access review. Once the provider has registered the
+service, follow the [X-Road connection example](../../packages/registry-discovery/README.md#try-x-road-for-the-same-job).
 
-The [input](fixtures/connector-input.json) selects the Evidence definitions
-GET from two documented operations. The draft contains only that endpoint.
-Review it with the connector operator. No registration, ACL change or call to
-Evidence occurs. The X-Road side of both runs remains simulated. A real
-installation still needs onboarding, TLS configuration and access review.
+## Troubleshooting
 
 If packaging rejects the Manifest profile, check the three binary versions
 and `DISCOVERY_BIN_DIR`. If native loading fails, check Node, architecture

@@ -6,16 +6,12 @@
   "type": "module",
   "main": "./src/index.js",
   "exports": {
-    ".": "./src/index.js",
-    "./connector": "./src/connector.js"
+    ".": "./src/index.js"
   },
-  "bin": {
-    "registry-plan-connector": "bin/plan-connector.js"
-  },
-  "files": ["src", "bin", "configuration-schema.json", "README.md"],
+  "files": ["src", "configuration-schema.json", "README.md"],
   "scripts": {
     "test": "node --test test/*.test.js",
-    "check": "node --check src/index.js && node --check bin/plan-connector.js && npm test"
+    "check": "node --check src/index.js && npm test"
   },
   "engines": {
     "node": ">=24.11.0"

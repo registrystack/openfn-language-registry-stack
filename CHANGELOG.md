@@ -47,8 +47,7 @@
   - Native REST APIs (such as OpenSPP's `/api/v2/spp` routes) browse cleanly as
     ordinary `data-service` entries and are never accepted by Registry Adapter
     Consultation mode.
-- `registry-plan-connector` prepares offline X-Road 8 REST registration
-  drafts from Manifest and OpenAPI. The local comparison includes synthetic
+- The local Discovery comparison includes synthetic
   OpenCRVS and DHIS2 service descriptions and an X-Road HTTP simulator.
 - The event bridge accepts `BREG_BIND_HOST=127.0.0.1` for host-local receivers.
   Its existing `0.0.0.0` default remains unchanged.

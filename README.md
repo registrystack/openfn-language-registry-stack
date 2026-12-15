@@ -6,8 +6,8 @@ configuration may change before 1.0.
 Use the [Discovery adaptor](packages/registry-discovery) to browse standard
 DCAT 3 JSON-LD and DSP 2025-1 origins, services and OpenAPI operations in
 Registry Discovery. Check which Consultation operations or Evidence definitions
-a configured caller can see. Experimental X-Road REST discovery and offline
-Connector drafts are also available.
+a configured caller can see. Experimental X-Road REST support lets the same
+job discover services and read an approved public endpoint through X-Road.
 [Try one OpenFn job with both directories](pilot/discovery/README.md) using
 public region codes, standalone DCAT 3 descriptions for OpenCRVS, DHIS2 and
 OpenSPP, and a local X-Road simulator. This standalone example leaves the

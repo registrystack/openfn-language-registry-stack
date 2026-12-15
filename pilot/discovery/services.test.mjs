@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { planRegistration } from '../../packages/registry-discovery/src/connector.js';
 import { renderDcat, runRegistry } from './live.mjs';
 
 const source = fileURLToPath(new URL('./fixtures/services.json', import.meta.url));
@@ -37,21 +36,6 @@ test('the standalone DCAT 3 catalog describes the three services without partici
   assert.equal(statusContract.paths['/v1/status'].get.operationId, undefined);
   assert.match(originsYaml, /profile:\s*dcat-jsonld/);
   assert.match(originsYaml, /contractFile:\s*contracts\/status\.openapi\.json/);
-});
-
-test('the public region list needs only a local OpenAPI contract for a registration preview', () => {
-  const plan = planRegistration({
-    manifest,
-    dataServiceId: 'regions',
-    subsystem: 'DEV:GOV:123:Health',
-    serviceCode: 'regions',
-    operationIds: ['listRegions'],
-    openapi: statusContract,
-  });
-  assert.equal(plan.endpoints.length, 1);
-  assert.equal(plan.endpoints[0].backendUrl, 'https://regions.example.org/v1/regions');
-  assert.deepEqual(plan.endpoints[0].body, { service_code: 'regions', method: 'GET', path: '/v1/regions' });
-  assert.doesNotMatch(JSON.stringify(plan), /opencrvs|dhis2|service-clients/);
 });
 
 test('Registry Manifest validates the source and renders a standard DCAT 3 JSON-LD catalog', {
