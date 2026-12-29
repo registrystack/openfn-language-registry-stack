@@ -1,7 +1,7 @@
 {
   "name": "@openfn/language-registry-evidence",
   "version": "0.1.0",
-  "description": "OpenFn language helpers for Registry Stack Evidence.",
+  "description": "OpenFn language helpers for Registry Evidence.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./src/index.js",

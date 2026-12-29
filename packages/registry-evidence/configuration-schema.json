@@ -6,7 +6,7 @@
     "evidence_base_url": {
       "title": "Registry Evidence URL",
       "type": "string",
-      "description": "Base URL for the Registry Stack Evidence service.",
+      "description": "Base URL for the Registry Evidence service.",
       "format": "uri",
       "minLength": 1,
       "examples": [

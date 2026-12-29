@@ -1,7 +1,7 @@
 # OpenFn Registry Evidence Adaptor
 
-OpenFn helpers for requesting and verifying minimized, signed Registry Stack
-Evidence assertions with Registry Stack's own relying-party client.
+Use Registry Stack's relying-party client to request and verify minimized,
+signed assertions from Registry Evidence in OpenFn.
 
 When this repository is used as `OPENFN_ADAPTORS_REPO`, this package is loaded
 as:
