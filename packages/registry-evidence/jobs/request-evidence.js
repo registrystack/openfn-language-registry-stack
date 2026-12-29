@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// OpenFn workflow template for one signed Registry Stack Evidence request.
+// OpenFn workflow template for requesting one signed assertion from Registry Evidence.
 
 import { execute } from "@openfn/language-common";
 import { requestEvidence } from "../src/index.js";

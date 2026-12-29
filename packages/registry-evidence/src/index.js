@@ -34,7 +34,7 @@ export class EvidenceCallerError extends Error {
   }
 }
 
-/** Request and verify one signed Registry Stack Evidence assertion. */
+/** Request and verify one signed assertion from Registry Evidence. */
 export function requestEvidence(options = {}) {
   return async (state) => {
     let resolvedOptions = {};
